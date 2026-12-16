@@ -89,21 +89,38 @@ const pool = new Pool({
 
 async function initDb() {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT 'Compte',
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at BIGINT NOT NULL
+    );
+  `);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS messages (
       id SERIAL PRIMARY KEY,
+      account_id TEXT,
       jid TEXT NOT NULL,
       direction TEXT NOT NULL,
       text TEXT NOT NULL,
       ts BIGINT NOT NULL
     );
   `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_messages_jid_ts ON messages(jid, ts DESC);`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_messages_account_jid_ts ON messages(account_id, jid, ts DESC);`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS handoffs (
-      jid TEXT PRIMARY KEY,
-      until_ts BIGINT NOT NULL
+      account_id TEXT,
+      jid TEXT NOT NULL,
+      until_ts BIGINT NOT NULL,
+      PRIMARY KEY (account_id, jid)
     );
   `);
+  // ensure default account exists
+  const r = await pool.query("SELECT id FROM accounts LIMIT 1");
+  if (r.rows.length === 0) {
+    await pool.query("INSERT INTO accounts (id, name, config, created_at) VALUES ($1,$2,$3,$4)", ["default", "Compte principal", JSON.stringify(config), Date.now()]);
+    logger.info("Created default account from current config");
+  }
   logger.info("Postgres tables ready");
 }
 
@@ -113,34 +130,34 @@ async function cleanupOldMessages() {
   if ((res.rowCount || 0) > 0) logger.info({ deleted: res.rowCount }, "cleaned old messages (>12h)");
 }
 
-async function saveMessage(jid: string, direction: string, text: string) {
-  await pool.query("INSERT INTO messages (jid, direction, text, ts) VALUES ($1, $2, $3, $4)", [jid, direction, text, Date.now()]);
+async function saveMessage(accountId: string, jid: string, direction: string, text: string) {
+  await pool.query("INSERT INTO messages (account_id, jid, direction, text, ts) VALUES ($1,$2,$3,$4,$5)", [accountId, jid, direction, text, Date.now()]);
   await cleanupOldMessages();
 }
 
-async function getLastMessages(jid: string, limit = 10): Promise<Array<{ direction: string; text: string; ts: number }>> {
+async function getLastMessages(accountId: string, jid: string, limit = 10): Promise<Array<{ direction: string; text: string; ts: number }>> {
   const res = await pool.query(
-    "SELECT direction, text, ts FROM messages WHERE jid = $1 ORDER BY ts DESC LIMIT $2",
-    [jid, limit]
+    "SELECT direction, text, ts FROM messages WHERE account_id = $1 AND jid = $2 ORDER BY ts DESC LIMIT $3",
+    [accountId, jid, limit]
   );
   return res.rows.reverse();
 }
 
-async function setHandoff(jid: string, hours = 24) {
+async function setHandoff(accountId: string, jid: string, hours = 24) {
   const until = Date.now() + hours * 60 * 60 * 1000;
   await pool.query(
-    "INSERT INTO handoffs (jid, until_ts) VALUES ($1, $2) ON CONFLICT (jid) DO UPDATE SET until_ts = EXCLUDED.until_ts",
-    [jid, until]
+    "INSERT INTO handoffs (account_id, jid, until_ts) VALUES ($1,$2,$3) ON CONFLICT (account_id, jid) DO UPDATE SET until_ts = EXCLUDED.until_ts",
+    [accountId, jid, until]
   );
-  logger.info({ jid, until }, "handoff set");
+  logger.info({ accountId, jid, until }, "handoff set");
 }
 
-async function isInHandoff(jid: string): Promise<boolean> {
-  const res = await pool.query("SELECT until_ts FROM handoffs WHERE jid = $1", [jid]);
+async function isInHandoff(accountId: string, jid: string): Promise<boolean> {
+  const res = await pool.query("SELECT until_ts FROM handoffs WHERE account_id = $1 AND jid = $2", [accountId, jid]);
   if (res.rows.length === 0) return false;
   const untilTs = Number(res.rows[0].until_ts);
   if (untilTs > Date.now()) return true;
-  await pool.query("DELETE FROM handoffs WHERE jid = $1", [jid]);
+  await pool.query("DELETE FROM handoffs WHERE account_id = $1 AND jid = $2", [accountId, jid]);
   return false;
 }
 
