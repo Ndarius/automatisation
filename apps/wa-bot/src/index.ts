@@ -59,8 +59,9 @@ let lastDisconnectReason: string | null = null;
 const DATA_DIR = process.env.DATA_DIR || "/data";
 const SESSIONS_DIR = process.env.SESSIONS_DIR || path.join(DATA_DIR, "sessions");
 const CONFIG_PATH = process.env.CONFIG_PATH || path.join(DATA_DIR, "config.json");
-const ACCOUNT_ID = process.env.ACCOUNT_ID || "default";
-const sessionPath = path.join(SESSIONS_DIR, ACCOUNT_ID);
+function getSessionPath() {
+  return path.join(SESSIONS_DIR, activeAccountId);
+}
 
 function loadConfig(): AppConfig {
   try {
@@ -80,6 +81,7 @@ function saveConfig(cfg: AppConfig) {
 }
 
 let config: AppConfig = loadConfig();
+let activeAccountId = "default";
 
 // --- Postgres (Neon) ---
 const pool = new Pool({
@@ -116,12 +118,15 @@ async function initDb() {
     );
   `);
   // ensure default account exists
-  const r = await pool.query("SELECT id FROM accounts LIMIT 1");
+  const r = await pool.query("SELECT id, config FROM accounts ORDER BY created_at ASC LIMIT 1");
   if (r.rows.length === 0) {
     await pool.query("INSERT INTO accounts (id, name, config, created_at) VALUES ($1,$2,$3,$4)", ["default", "Compte principal", JSON.stringify(config), Date.now()]);
-    logger.info("Created default account from current config");
+    activeAccountId = "default";
+  } else {
+    activeAccountId = r.rows[0].id;
+    config = { ...defaultConfig, ...(r.rows[0].config || {}) };
   }
-  logger.info("Postgres tables ready");
+  logger.info({ activeAccountId }, "Postgres tables ready, active account loaded");
 }
 
 async function cleanupOldMessages() {
@@ -174,8 +179,9 @@ async function startSocket(mode: "qr" | "pairing", pairingPhone?: string) {
     sock = null;
   }
 
-  fs.mkdirSync(sessionPath, { recursive: true });
-  const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
+  const sp = getSessionPath();
+  fs.mkdirSync(sp, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(sp);
   const { version } = await fetchLatestBaileysVersion();
 
   sock = makeWASocket({
@@ -236,7 +242,7 @@ async function startSocket(mode: "qr" | "pairing", pairingPhone?: string) {
           msg.message?.imageMessage?.caption ||
           "";
         if (msg.key?.fromMe) {
-          if (text && text.trim().length > 0) await saveMessage(from, "owner", text);
+          if (text && text.trim().length > 0) await saveMessage(activeAccountId, from, "owner", text);
           continue;
         }
         await handleIncomingMessage(sock, msg, text);
@@ -262,8 +268,8 @@ async function startSocket(mode: "qr" | "pairing", pairingPhone?: string) {
   }
 }
 
-async function generateAiReply(incomingText: string, from: string): Promise<string> {
-  const history = await getLastMessages(from, 10);
+async function generateAiReply(incomingText: string, from: string, accountId: string): Promise<string> {
+  const history = await getLastMessages(accountId, from, 10);
   const historyText = history.map(h => {
     if (h.direction === "in") return `Client: ${h.text}`;
     if (h.direction === "bot") return `Assistant: ${h.text}`;
@@ -400,44 +406,45 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
   if (!text || text.trim().length === 0) return;
 
   const from = msg.key?.remoteJid || "unknown";
+  const accId = activeAccountId;
 
-  if (await isInHandoff(from)) {
-    await saveMessage(from, "in", text);
+  if (await isInHandoff(accId, from)) {
+    await saveMessage(accId, from, "in", text);
     logger.info({ from }, "in handoff mode, skipping auto-reply");
     const reply = "Votre demande est en cours de traitement par un membre de l’équipe. Merci de patienter, nous vous répondrons bientôt.";
     await sock.sendMessage(from, { text: reply });
-    await saveMessage(from, "bot", reply);
+    await saveMessage(accId, from, "bot", reply);
     return;
   }
 
-  const recent = await getLastMessages(from, 1);
+  const recent = await getLastMessages(accId, from, 1);
   if (recent.length > 0 && recent[0].direction === "owner") {
     const ageMs = Date.now() - recent[0].ts;
     if (ageMs < 30 * 60 * 1000) {
       logger.info({ from, ageMs }, "skipping auto-reply: you replied recently (handoff)");
-      await saveMessage(from, "in", text);
+      await saveMessage(accId, from, "in", text);
       return;
     }
   }
 
   if (wantsHuman(text)) {
-    await saveMessage(from, "in", text);
-    await setHandoff(from, 24);
+    await saveMessage(accId, from, "in", text);
+    await setHandoff(accId, from, 24);
     logger.info({ from }, "human transfer requested");
     if (process.env.HANDOFF_WEBHOOK_URL) {
       fetch(process.env.HANDOFF_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from, text, ts: Date.now(), reason: "human_requested" }),
+        body: JSON.stringify({ from, text, ts: Date.now(), reason: "human_requested", accountId: accId }),
       }).catch((e) => logger.warn(e, "handoff webhook failed"));
     }
     const reply = "D’accord, je transfère votre demande à un membre de l’équipe. Vous serez contacté(e) rapidement.";
     await sock.sendMessage(from, { text: reply });
-    await saveMessage(from, "bot", reply);
+    await saveMessage(accId, from, "bot", reply);
     return;
   }
 
-  await saveMessage(from, "in", text);
+  await saveMessage(accId, from, "in", text);
   logger.info({ from, textPreview: text.slice(0, 80) }, "incoming message");
 
   if (!isWithinBusinessHours()) {
@@ -445,7 +452,7 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
     const hours = config.businessHours || `${config.businessOpenTime || "09:00"}–${config.businessCloseTime || "18:00"}`;
     const reply = `Merci pour votre message. ${biz} est actuellement fermé.\n⏰ Horaires d'ouverture : ${hours} (${config.businessTimezone || "Europe/Paris"}).\n\nVous pouvez laisser votre message ici, nous vous répondrons dès la réouverture.`;
     await sock.sendMessage(from, { text: reply });
-    await saveMessage(from, "bot", reply);
+    await saveMessage(accId, from, "bot", reply);
     logger.info({ from }, "auto-reply sent (out of hours)");
     return;
   }
@@ -457,11 +464,11 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
     const biz = config.businessName || "notre équipe";
     reply = `Avec plaisir ! Si vous avez d’autres questions concernant ${biz}, je suis là pour vous aider.`;
   } else {
-    reply = await generateAiReply(text, from);
+    reply = await generateAiReply(text, from, accId);
   }
 
   await sock.sendMessage(from, { text: reply });
-  await saveMessage(from, "bot", reply);
+  await saveMessage(accId, from, "bot", reply);
   logger.info({ from }, "auto-reply sent");
 }
 
@@ -477,13 +484,49 @@ app.get("/status", async () => ({
   disconnectReason: lastDisconnectReason,
 }));
 
-app.get("/config", async () => ({ config }));
+app.get("/config", async () => ({ config, activeAccountId }));
 
 app.post("/config", async (req, reply) => {
   const body = req.body as Partial<AppConfig>;
   config = { ...config, ...body };
-  saveConfig(config);
-  return { ok: true, config };
+  saveConfig(config); // keep local backup
+  await pool.query("UPDATE accounts SET config = $1 WHERE id = $2", [JSON.stringify(config), activeAccountId]);
+  return { ok: true, config, activeAccountId };
+});
+
+app.get("/accounts", async () => {
+  const res = await pool.query("SELECT id, name, created_at FROM accounts ORDER BY created_at ASC");
+  return { accounts: res.rows, activeAccountId };
+});
+
+app.post("/accounts", async (req, reply) => {
+  const body = req.body as { id?: string; name?: string };
+  const id = (body.id || `acc_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
+  const name = body.name || "Nouveau compte";
+  try {
+    await pool.query("INSERT INTO accounts (id, name, config, created_at) VALUES ($1,$2,$3,$4)", [id, name, JSON.stringify(defaultConfig), Date.now()]);
+    return { ok: true, id, name };
+  } catch (e) {
+    return reply.code(400).send({ error: "Account id may already exist" });
+  }
+});
+
+app.post("/accounts/active", async (req, reply) => {
+  const body = req.body as { id?: string };
+  if (!body?.id) return reply.code(400).send({ error: "id required" });
+  const res = await pool.query("SELECT id, config FROM accounts WHERE id = $1", [body.id]);
+  if (res.rows.length === 0) return reply.code(404).send({ error: "Account not found" });
+  activeAccountId = body.id;
+  config = { ...defaultConfig, ...(res.rows[0].config || {}) };
+  // disconnect current socket so user can reconnect for new account
+  if (sock) {
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+  setStatus("disconnected");
+  lastQrDataUrl = null;
+  lastPairingCode = null;
+  return { ok: true, activeAccountId, config };
 });
 
 app.get("/qr", async (req, reply) => {
@@ -561,7 +604,16 @@ app.get("/", async (req, reply) => {
 </head>
 <body>
   <h1>WhatsApp Automation (entreprise)</h1>
-  <p class="muted">Renseigne les infos ci-dessous pour que les réponses automatiques soient pertinentes (services, tarifs, horaires…). Tu peux connecter WhatsApp à tout moment.</p>
+  <p class="muted">Compte actif : <b id="activeAcc">...</b>. Renseigne les infos, puis connecte WhatsApp pour ce compte.</p>
+
+  <div class="card">
+    <h2>Comptes</h2>
+    <div id="accountsList" class="muted">Chargement…</div>
+    <div style="margin-top:.5rem">
+      <input id="newAccName" placeholder="Nom du compte" style="max-width:220px"/>
+      <button onclick="createAccount()">Créer un compte</button>
+    </div>
+  </div>
 
   <div id="warnBox" class="warn" style="display:none;"></div>
 
@@ -651,6 +703,7 @@ async function loadConfig(){
   const r = await fetch('/config');
   const j = await r.json();
   const c = j.config || {};
+  document.getElementById('activeAcc').textContent = j.activeAccountId || '(aucun)';
   fields.forEach(f => { if(document.getElementById(f)) document.getElementById(f).value = c[f] || ''; });
   if(!document.getElementById('businessTimezone').value) document.getElementById('businessTimezone').value = 'Europe/Paris';
   if(!document.getElementById('businessOpenTime').value) document.getElementById('businessOpenTime').value = '09:00';
@@ -665,6 +718,29 @@ async function saveConfig(){
   document.getElementById('saveMsg').textContent = j.ok ? 'Enregistré.' : 'Erreur.';
   checkWarn(j.config || payload);
   setTimeout(()=>document.getElementById('saveMsg').textContent='',3000);
+}
+async function loadAccounts(){
+  const r = await fetch('/accounts');
+  const j = await r.json();
+  const el = document.getElementById('accountsList');
+  if(!j.accounts || j.accounts.length===0){ el.textContent='Aucun compte.'; return; }
+  el.innerHTML = j.accounts.map(a => {
+    const active = a.id === j.activeAccountId ? ' (actif)' : '';
+    return `<div style="margin:.25rem 0">${a.name} <code>${a.id}</code>${active} ${a.id!==j.activeAccountId?`<button onclick="setActiveAccount('${a.id}')">Activer</button>`:''}</div>`;
+  }).join('');
+}
+async function createAccount(){
+  const name = document.getElementById('newAccName').value.trim() || 'Nouveau compte';
+  const r = await fetch('/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  const j = await r.json();
+  if(j.ok){ document.getElementById('newAccName').value=''; loadAccounts(); alert('Compte créé: '+j.id); }
+  else alert(j.error||'Erreur');
+}
+async function setActiveAccount(id){
+  const r = await fetch('/accounts/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  const j = await r.json();
+  if(j.ok){ await loadConfig(); await loadAccounts(); refreshStatus(); alert('Compte actif changé. Reconnectez WhatsApp si besoin.'); }
+  else alert(j.error||'Erreur');
 }
 async function refreshStatus(){
   const r = await fetch('/status');
@@ -685,6 +761,7 @@ async function startPairing(){
 }
 async function disconnect(){ await fetch('/disconnect',{method:'POST'}); refreshStatus(); }
 loadConfig();
+loadAccounts();
 refreshStatus();
 setInterval(refreshStatus, 5000);
 </script>
