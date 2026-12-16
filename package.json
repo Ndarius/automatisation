@@ -1,0 +1,14 @@
+{
+  "name": "wa-automation",
+  "private": true,
+  "version": "0.1.0",
+  "description": "WhatsApp automation skeleton (Baileys) with web connect UI",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/wa-bot",
+    "build": "npm run build -w apps/wa-bot",
+    "start": "npm run start -w apps/wa-bot"
+  }
+}

@@ -1,0 +1,20 @@
+services:
+  wa-bot:
+    build:
+      context: .
+      dockerfile: apps/wa-bot/Dockerfile
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - PORT=3000
+      - ACCOUNT_ID=default
+      - SESSIONS_DIR=/data/sessions
+      - LOG_LEVEL=info
+    volumes:
+      - wa_data:/data
+    restart: unless-stopped
+
+volumes:
+  wa_data:

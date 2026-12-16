@@ -1,0 +1,689 @@
+import Fastify from "fastify";
+import path from "path";
+import fs from "fs";
+import QRCode from "qrcode";
+import { Pool } from "pg";
+import {
+  makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+} from "@whiskeysockets/baileys";
+import { Boom } from "@hapi/boom";
+import pino from "pino";
+
+const logger = pino({ level: process.env.LOG_LEVEL || "info" });
+
+type ConnectionStatus = "disconnected" | "qr_ready" | "pairing_code" | "connecting" | "connected";
+
+type AppConfig = {
+  ownerFirstName: string;
+  ownerLastName: string;
+  businessName: string;
+  businessDescription: string;
+  businessServices: string;
+  businessDoc: string;
+  businessHours: string;
+  businessTimezone: string;
+  businessOpenTime: string;
+  businessCloseTime: string;
+  businessAddress: string;
+  businessWebsite: string;
+  businessPhone: string;
+  autoReplyLanguage: string;
+};
+
+const defaultConfig: AppConfig = {
+  ownerFirstName: "",
+  ownerLastName: "",
+  businessName: "",
+  businessDescription: "",
+  businessServices: "",
+  businessDoc: "",
+  businessHours: "",
+  businessTimezone: "Europe/Paris",
+  businessOpenTime: "09:00",
+  businessCloseTime: "18:00",
+  businessAddress: "",
+  businessWebsite: "",
+  businessPhone: "",
+  autoReplyLanguage: "fr",
+};
+
+let sock: any = null;
+let currentStatus: ConnectionStatus = "disconnected";
+let lastQrDataUrl: string | null = null;
+let lastPairingCode: string | null = null;
+let lastDisconnectReason: string | null = null;
+
+const DATA_DIR = process.env.DATA_DIR || "/data";
+const SESSIONS_DIR = process.env.SESSIONS_DIR || path.join(DATA_DIR, "sessions");
+const CONFIG_PATH = process.env.CONFIG_PATH || path.join(DATA_DIR, "config.json");
+const ACCOUNT_ID = process.env.ACCOUNT_ID || "default";
+const sessionPath = path.join(SESSIONS_DIR, ACCOUNT_ID);
+
+function loadConfig(): AppConfig {
+  try {
+    if (fs.existsSync(CONFIG_PATH)) {
+      const raw = fs.readFileSync(CONFIG_PATH, "utf-8");
+      return { ...defaultConfig, ...JSON.parse(raw) };
+    }
+  } catch (e) {
+    logger.warn(e, "failed to load config, using defaults");
+  }
+  return { ...defaultConfig };
+}
+
+function saveConfig(cfg: AppConfig) {
+  fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), "utf-8");
+}
+
+let config: AppConfig = loadConfig();
+
+// --- Postgres (Neon) ---
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes("sslmode=require") ? { rejectUnauthorized: false } : undefined,
+});
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS messages (
+      id SERIAL PRIMARY KEY,
+      jid TEXT NOT NULL,
+      direction TEXT NOT NULL,
+      text TEXT NOT NULL,
+      ts BIGINT NOT NULL
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_messages_jid_ts ON messages(jid, ts DESC);`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS handoffs (
+      jid TEXT PRIMARY KEY,
+      until_ts BIGINT NOT NULL
+    );
+  `);
+  logger.info("Postgres tables ready");
+}
+
+async function cleanupOldMessages() {
+  const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+  const res = await pool.query("DELETE FROM messages WHERE ts < $1", [cutoff]);
+  if ((res.rowCount || 0) > 0) logger.info({ deleted: res.rowCount }, "cleaned old messages (>12h)");
+}
+
+async function saveMessage(jid: string, direction: string, text: string) {
+  await pool.query("INSERT INTO messages (jid, direction, text, ts) VALUES ($1, $2, $3, $4)", [jid, direction, text, Date.now()]);
+  await cleanupOldMessages();
+}
+
+async function getLastMessages(jid: string, limit = 10): Promise<Array<{ direction: string; text: string; ts: number }>> {
+  const res = await pool.query(
+    "SELECT direction, text, ts FROM messages WHERE jid = $1 ORDER BY ts DESC LIMIT $2",
+    [jid, limit]
+  );
+  return res.rows.reverse();
+}
+
+async function setHandoff(jid: string, hours = 24) {
+  const until = Date.now() + hours * 60 * 60 * 1000;
+  await pool.query(
+    "INSERT INTO handoffs (jid, until_ts) VALUES ($1, $2) ON CONFLICT (jid) DO UPDATE SET until_ts = EXCLUDED.until_ts",
+    [jid, until]
+  );
+  logger.info({ jid, until }, "handoff set");
+}
+
+async function isInHandoff(jid: string): Promise<boolean> {
+  const res = await pool.query("SELECT until_ts FROM handoffs WHERE jid = $1", [jid]);
+  if (res.rows.length === 0) return false;
+  const untilTs = Number(res.rows[0].until_ts);
+  if (untilTs > Date.now()) return true;
+  await pool.query("DELETE FROM handoffs WHERE jid = $1", [jid]);
+  return false;
+}
+
+setInterval(() => { cleanupOldMessages().catch(e => logger.error(e)); }, 10 * 60 * 1000);
+
+function setStatus(s: ConnectionStatus) {
+  currentStatus = s;
+  logger.info({ status: s }, "connection status changed");
+}
+
+async function startSocket(mode: "qr" | "pairing", pairingPhone?: string) {
+  if (sock) {
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+
+  fs.mkdirSync(sessionPath, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
+  const { version } = await fetchLatestBaileysVersion();
+
+  sock = makeWASocket({
+    version,
+    logger: pino({ level: "silent" }),
+    printQRInTerminal: false,
+    auth: state,
+    browser: ["WA-Automation", "Chrome", "1.0.0"],
+  });
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", async (update: any) => {
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      lastQrDataUrl = await QRCode.toDataURL(qr);
+      lastPairingCode = null;
+      setStatus("qr_ready");
+    }
+
+    if (connection === "close") {
+      const err = lastDisconnect?.error as Boom | undefined;
+      const code = err?.output?.statusCode;
+      lastDisconnectReason = err?.message || `code:${code}`;
+      logger.warn({ code, reason: lastDisconnectReason }, "connection closed");
+
+      const shouldReconnect = code !== DisconnectReason.loggedOut;
+      setStatus("disconnected");
+      sock = null;
+
+      if (shouldReconnect) {
+        logger.info("reconnecting in 5s...");
+        setTimeout(() => startSocket("qr").catch((e) => logger.error(e)), 5000);
+      } else {
+        logger.warn("logged out. Delete session data to re-pair.");
+      }
+    } else if (connection === "open") {
+      lastQrDataUrl = null;
+      lastPairingCode = null;
+      lastDisconnectReason = null;
+      setStatus("connected");
+      logger.info("WhatsApp connected.");
+    } else if (connection === "connecting") {
+      setStatus("connecting");
+    }
+  });
+
+  sock.ev.on("messages.upsert", async (upsert: any) => {
+    if (upsert.type !== "notify") return;
+    for (const msg of upsert.messages || []) {
+      try {
+        const from = msg.key?.remoteJid || "unknown";
+        if (from === "status@broadcast") continue;
+        const text =
+          msg.message?.conversation ||
+          msg.message?.extendedTextMessage?.text ||
+          msg.message?.imageMessage?.caption ||
+          "";
+        if (msg.key?.fromMe) {
+          if (text && text.trim().length > 0) await saveMessage(from, "owner", text);
+          continue;
+        }
+        await handleIncomingMessage(sock, msg, text);
+      } catch (e) {
+        logger.error(e, "error handling message");
+      }
+    }
+  });
+
+  if (mode === "pairing" && pairingPhone) {
+    setStatus("pairing_code");
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(pairingPhone.replace(/[^0-9]/g, ""));
+        lastPairingCode = code;
+        lastQrDataUrl = null;
+        setStatus("pairing_code");
+        logger.info({ pairingPhoneMasked: pairingPhone.slice(-4) }, "pairing code generated");
+      } catch (e) {
+        logger.error(e, "failed to request pairing code");
+      }
+    }, 2000);
+  }
+}
+
+async function generateAiReply(incomingText: string, from: string): Promise<string> {
+  const history = await getLastMessages(from, 10);
+  const historyText = history.map(h => {
+    if (h.direction === "in") return `Client: ${h.text}`;
+    if (h.direction === "bot") return `Assistant: ${h.text}`;
+    return `Vous: ${h.text}`;
+  }).join("\n");
+
+  const bizName = config.businessName || "notre entreprise";
+  const doc = config.businessDoc?.trim();
+  const desc = config.businessDescription?.trim();
+  const services = config.businessServices?.trim();
+  const hours = config.businessHours?.trim();
+  const addr = config.businessAddress?.trim();
+  const web = config.businessWebsite?.trim();
+  const phone = config.businessPhone?.trim();
+
+  let systemContext = `Tu es l'assistant WhatsApp professionnel de ${bizName}. Détecte la langue du client et réponds dans la même langue. Sois clair et poli.`;
+  if (doc) {
+    systemContext += `\n\nInformations entreprise (source de vérité, utilise-la pour tarifs/services):\n${doc}`;
+  } else {
+    if (desc) systemContext += `\nPrésentation: ${desc}`;
+    if (services) systemContext += `\nServices: ${services}`;
+  }
+  if (hours) systemContext += `\nDisponibilités: ${hours}`;
+  if (addr) systemContext += `\nAdresse: ${addr}`;
+  if (web) systemContext += `\nSite: ${web}`;
+  if (phone) systemContext += `\nTéléphone: ${phone}`;
+  systemContext += `\n\nContexte récent:\n${historyText || "(aucun)"}`;
+  systemContext += `\nSi la conversation est déjà engagée (plusieurs échanges), n'ajoute pas de présentation longue des services à chaque fois : réponds directement. Si une question concerne des prix/tarifs présents dans les infos, donne-les.`;
+  systemContext += `\nSi la personne demande une assistance dans nos domaines d'intervention : demande-lui de décrire son problème clairement, puis collecte les informations nécessaires (contexte, détails utiles, urgence, coordonnées si besoin) avant de proposer une suite (devis, prise de contact, rendez-vous).`;
+  systemContext += `\nSi la personne veut un rendez-vous pour parler d'un projet : demande la date et l'heure souhaitées, le sujet/projet en bref et ses coordonnées si utiles. Tiens compte des horaires d'ouverture indiqués (si présents) et indique si le créneau semble compatible en général. Précise que la disponibilité est confirmée par l'équipe et que, en cas de plusieurs demandes sur le même créneau, les confirmations se font selon l'ordre de validation (propose des alternatives si besoin). Ne promets jamais un créneau définitif sans confirmation ; propose de prendre note de la demande et de revenir vers elle.`;
+  systemContext += `\nSi la personne demande un stage/demande de stage : explique clairement la procédure. Demande-lui d'envoyer les documents suivants : acte de naissance, CV et CIP. Informe-la qu'un paiement de 15000 (montant à préciser selon la devise de l'entreprise si besoin) est requis. Indique qu'elle peut envoyer les documents directement sur WhatsApp ici, ou les déposer sur le site web de l'entreprise si un site est indiqué; si un site web est fourni, mentionne-le.`;
+  systemContext += `\nSi tu ne peux pas aider ou si la demande est complexe, propose de contacter l'équipe ou d'écrire \"agent\" pour être mis en relation avec un humain.`;
+
+  if (process.env.AI_API_KEY) {
+    try {
+      const model = process.env.AI_MODEL || "gemini-1.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.AI_API_KEY}`;
+      const prompt = `${systemContext}\n\nMessage du client: ${incomingText}`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+        }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        logger.error({ status: resp.status, errText }, "Gemini API error");
+      } else {
+        const data = await resp.json() as any;
+        const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("")?.trim();
+        if (text) return text;
+        logger.warn({ data }, "Gemini response empty/unexpected");
+      }
+    } catch (e) {
+      logger.error(e, "Gemini call failed");
+    }
+  }
+
+  // Template fallback
+  return (
+    `Bonjour, merci de contacter ${bizName}.\n\n` +
+    (doc ? `Je m'appuie sur nos informations (document entreprise).\n\n` : "") +
+    `(Réponse auto - IA non disponible) Votre message: "${incomingText.slice(0, 300)}".`
+  );
+}
+
+function isWithinBusinessHours(): boolean {
+  try {
+    const tz = config.businessTimezone || "Europe/Paris";
+    const now = new Date();
+    const fmt = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      weekday: "short",
+    });
+    const parts = fmt.formatToParts(now);
+    const hour = Number(parts.find(p => p.type === "hour")?.value || "0");
+    const minute = Number(parts.find(p => p.type === "minute")?.value || "0");
+    const wd = parts.find(p => p.type === "weekday")?.value || "";
+    // Simple: Mon-Fri (lun-ven in fr). Sat/Sun closed by default.
+    if (wd.toLowerCase().startsWith("sam") || wd.toLowerCase().startsWith("dim")) return false;
+    const [oh, om] = (config.businessOpenTime || "09:00").split(":").map(Number);
+    const [ch, cm] = (config.businessCloseTime || "18:00").split(":").map(Number);
+    const cur = hour * 60 + minute;
+    const open = (oh || 0) * 60 + (om || 0);
+    const close = (ch || 0) * 60 + (cm || 0);
+    return cur >= open && cur < close;
+  } catch {
+    return true; // if timezone error, don't block
+  }
+}
+
+function isGreeting(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  const greetings = ["salut", "bonjour", "bonsoir", "coucou", "hello", "hey", "slt", "bjr", "bon joir", "bonne soirée"];
+  return greetings.some(g => lower === g || lower.startsWith(g + " ") || lower.startsWith(g + ",") || lower.startsWith(g + "!"));
+}
+
+function isThanks(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  return ["merci", "thanks", "thank you", "merci beaucoup", "merci bien", "ok merci", "d'accord merci"].some(t => lower === t || lower.startsWith(t + " ") || lower.startsWith(t + "!") || lower.startsWith(t + "."));
+}
+
+function wantsHuman(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  const kws = ["agent", "humain", "human", "opérateur", "operateur", "parler a un humain", "parler à un humain", "service client", "quelqu'un en direct", "quelqu un en direct", "une personne"];
+  return kws.some(k => lower.includes(k));
+}
+
+function buildGreetingReply(): string {
+  const biz = config.businessName || "notre entreprise";
+  let msg = `Bonjour et bienvenue chez ${biz} ! 👋\n\n`;
+  if (config.businessServices?.trim()) {
+    msg += `Nous proposons notamment : ${config.businessServices.trim()}\n\n`;
+  } else if (config.businessDoc?.trim()) {
+    const short = config.businessDoc.trim().slice(0, 400);
+    msg += `Voici un aperçu de nos services : ${short}${config.businessDoc.length > 400 ? "…" : ""}\n\n`;
+  } else if (config.businessDescription?.trim()) {
+    msg += `${config.businessDescription.trim()}\n\n`;
+  } else {
+    msg += `Comment pouvons-nous vous aider aujourd’hui ?\n\n`;
+  }
+  if (config.businessHours?.trim()) msg += `⏰ Horaires : ${config.businessHours.trim()}\n`;
+  if (config.businessPhone?.trim()) msg += `📞 Contact : ${config.businessPhone.trim()}\n`;
+  if (config.businessWebsite?.trim()) msg += `🌐 Site : ${config.businessWebsite.trim()}\n`;
+  msg += `\nDites-nous ce que vous cherchez (service, prix, disponibilité…) et nous vous répondons rapidement.`;
+  return msg;
+}
+
+async function handleIncomingMessage(sock: any, msg: any, text: string) {
+  if (!text || text.trim().length === 0) return;
+
+  const from = msg.key?.remoteJid || "unknown";
+
+  if (await isInHandoff(from)) {
+    await saveMessage(from, "in", text);
+    logger.info({ from }, "in handoff mode, skipping auto-reply");
+    const reply = "Votre demande est en cours de traitement par un membre de l’équipe. Merci de patienter, nous vous répondrons bientôt.";
+    await sock.sendMessage(from, { text: reply });
+    await saveMessage(from, "bot", reply);
+    return;
+  }
+
+  const recent = await getLastMessages(from, 1);
+  if (recent.length > 0 && recent[0].direction === "owner") {
+    const ageMs = Date.now() - recent[0].ts;
+    if (ageMs < 30 * 60 * 1000) {
+      logger.info({ from, ageMs }, "skipping auto-reply: you replied recently (handoff)");
+      await saveMessage(from, "in", text);
+      return;
+    }
+  }
+
+  if (wantsHuman(text)) {
+    await saveMessage(from, "in", text);
+    await setHandoff(from, 24);
+    logger.info({ from }, "human transfer requested");
+    if (process.env.HANDOFF_WEBHOOK_URL) {
+      fetch(process.env.HANDOFF_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from, text, ts: Date.now(), reason: "human_requested" }),
+      }).catch((e) => logger.warn(e, "handoff webhook failed"));
+    }
+    const reply = "D’accord, je transfère votre demande à un membre de l’équipe. Vous serez contacté(e) rapidement.";
+    await sock.sendMessage(from, { text: reply });
+    await saveMessage(from, "bot", reply);
+    return;
+  }
+
+  await saveMessage(from, "in", text);
+  logger.info({ from, textPreview: text.slice(0, 80) }, "incoming message");
+
+  if (!isWithinBusinessHours()) {
+    const biz = config.businessName || "notre entreprise";
+    const hours = config.businessHours || `${config.businessOpenTime || "09:00"}–${config.businessCloseTime || "18:00"}`;
+    const reply = `Merci pour votre message. ${biz} est actuellement fermé.\n⏰ Horaires d'ouverture : ${hours} (${config.businessTimezone || "Europe/Paris"}).\n\nVous pouvez laisser votre message ici, nous vous répondrons dès la réouverture.`;
+    await sock.sendMessage(from, { text: reply });
+    await saveMessage(from, "bot", reply);
+    logger.info({ from }, "auto-reply sent (out of hours)");
+    return;
+  }
+
+  let reply: string;
+  if (isGreeting(text)) {
+    reply = buildGreetingReply();
+  } else if (isThanks(text)) {
+    const biz = config.businessName || "notre équipe";
+    reply = `Avec plaisir ! Si vous avez d’autres questions concernant ${biz}, je suis là pour vous aider.`;
+  } else {
+    reply = await generateAiReply(text, from);
+  }
+
+  await sock.sendMessage(from, { text: reply });
+  await saveMessage(from, "bot", reply);
+  logger.info({ from }, "auto-reply sent");
+}
+
+const app = Fastify({ logger: false });
+
+app.get("/health", async () => ({ ok: true, status: currentStatus }));
+
+app.get("/status", async () => ({
+  status: currentStatus,
+  hasQr: !!lastQrDataUrl,
+  hasPairingCode: !!lastPairingCode,
+  pairingCode: lastPairingCode,
+  disconnectReason: lastDisconnectReason,
+}));
+
+app.get("/config", async () => ({ config }));
+
+app.post("/config", async (req, reply) => {
+  const body = req.body as Partial<AppConfig>;
+  config = { ...config, ...body };
+  saveConfig(config);
+  return { ok: true, config };
+});
+
+app.get("/qr", async (req, reply) => {
+  if (!lastQrDataUrl) {
+    return reply.code(404).send({ error: "No QR available. Call POST /connect/qr first." });
+  }
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>WhatsApp QR</title></head>
+<body style="font-family:sans-serif;max-width:520px;margin:2rem auto;padding:0 1rem;">
+  <h2>Scanner ce QR avec WhatsApp</h2>
+  <p>WhatsApp → Appareils liés → Lier un appareil</p>
+  <img src="${lastQrDataUrl}" alt="QR Code" style="width:320px;height:320px;border:1px solid #ccc;"/>
+  <p><a href="/qr">Rafraîchir</a> · <a href="/">← Retour</a></p>
+</body></html>`;
+  reply.type("text/html").send(html);
+});
+
+app.get("/qr.png", async (req, reply) => {
+  if (!lastQrDataUrl) return reply.code(404).send({ error: "No QR available" });
+  const base64 = lastQrDataUrl.split(",")[1];
+  const buf = Buffer.from(base64, "base64");
+  reply.type("image/png").send(buf);
+});
+
+app.post("/connect/qr", async () => {
+  lastQrDataUrl = null;
+  lastPairingCode = null;
+  setStatus("connecting");
+  await startSocket("qr");
+  return { ok: true, message: "QR generation started." };
+});
+
+app.post("/connect/pairing", async (req, reply) => {
+  const body = req.body as { phone?: string };
+  if (!body?.phone || body.phone.replace(/[^0-9]/g, "").length < 8) {
+    return reply.code(400).send({ error: "phone is required (international format)" });
+  }
+  lastQrDataUrl = null;
+  lastPairingCode = null;
+  setStatus("connecting");
+  await startSocket("pairing", body.phone);
+  return { ok: true, message: "Pairing code requested." };
+});
+
+app.post("/disconnect", async (req, reply) => {
+  if (sock) {
+    try { await sock.logout(); } catch (e) { logger.warn(e); }
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+  setStatus("disconnected");
+  lastQrDataUrl = null;
+  lastPairingCode = null;
+  return { ok: true };
+});
+
+app.get("/", async (req, reply) => {
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>WA Automation - Configuration</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:900px;margin:1.5rem auto;padding:0 1rem;line-height:1.45}
+    .card{border:1px solid #ddd;border-radius:8px;padding:1rem 1.25rem;margin:1rem 0}
+    .warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;padding:.75rem 1rem;border-radius:6px;margin:.75rem 0}
+    button{padding:.5rem .9rem;cursor:pointer;margin-right:.4rem;margin-top:.4rem}
+    input,textarea{padding:.45rem .6rem;width:100%;max-width:640px;box-sizing:border-box}
+    label{display:block;margin-top:.6rem;font-weight:600;font-size:.9rem}
+    .muted{color:#555;font-size:.9rem}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+    @media(max-width:700px){.row{grid-template-columns:1fr}}
+    code{background:#f4f4f4;padding:.1rem .35rem;border-radius:4px}
+  </style>
+</head>
+<body>
+  <h1>WhatsApp Automation (entreprise)</h1>
+  <p class="muted">Renseigne les infos ci-dessous pour que les réponses automatiques soient pertinentes (services, tarifs, horaires…). Tu peux connecter WhatsApp à tout moment.</p>
+
+  <div id="warnBox" class="warn" style="display:none;"></div>
+
+  <div class="card">
+    <h2>1) Profil & informations entreprise</h2>
+    <div class="row">
+      <div>
+        <label>Prénom (responsable)</label>
+        <input id="ownerFirstName" placeholder="Ex: Jean"/>
+      </div>
+      <div>
+        <label>Nom</label>
+        <input id="ownerLastName" placeholder="Ex: Dupont"/>
+      </div>
+    </div>
+    <label>Nom de l’entreprise *</label>
+    <input id="businessName" placeholder="Ex: Ma Société SARL"/>
+    <label>Description courte</label>
+    <textarea id="businessDescription" rows="2" placeholder="Activité, positionnement..."></textarea>
+    <label>Services / produits (résumé)</label>
+    <textarea id="businessServices" rows="2" placeholder="Ex: Vente, SAV, rendez-vous..."></textarea>
+    <label>Document descriptif complet (recommandé) *</label>
+    <p class="muted">Colle ici une description complète: offres, <strong>tarifs/prix</strong>, conditions, FAQ, zones, etc. Le bot s’en servira pour répondre précisément.</p>
+    <textarea id="businessDoc" rows="8" placeholder="Ex: Nos prestations...\nTarif A: ...\nTarif B: ..."></textarea>
+    <label>Disponibilités / horaires (texte affiché)</label>
+    <input id="businessHours" placeholder="Ex: Lun–Ven 9h–18h"/>
+    <label>Fuseau horaire</label>
+    <input id="businessTimezone" placeholder="Ex: Europe/Paris"/>
+    <div class="row">
+      <div>
+        <label>Heure d'ouverture</label>
+        <input id="businessOpenTime" type="time" value="09:00"/>
+      </div>
+      <div>
+        <label>Heure de fermeture</label>
+        <input id="businessCloseTime" type="time" value="18:00"/>
+      </div>
+    </div>
+    <label>Adresse</label>
+    <input id="businessAddress" placeholder="Adresse complète"/>
+    <label>Site web</label>
+    <input id="businessWebsite" placeholder="https://..."/>
+    <label>Téléphone de contact</label>
+    <input id="businessPhone" placeholder="+33..."/>
+    <button onclick="saveConfig()">Enregistrer</button>
+    <span id="saveMsg" class="muted"></span>
+  </div>
+
+  <div class="card">
+    <h2>2) Connexion WhatsApp</h2>
+    <p id="status">Statut: ...</p>
+    <p id="extra" class="muted"></p>
+    <button onclick="refreshStatus()">Rafraîchir</button>
+
+    <h3>Option A — QR Code</h3>
+    <button onclick="startQr()">Générer / démarrer QR</button>
+    <p><a href="/qr" target="_blank">Ouvrir la page QR</a></p>
+
+    <h3>Option B — Code de jumelage</h3>
+    <p class="muted">Numéro international sans + (ex: 33612345678)</p>
+    <input id="phone" placeholder="33612345678" style="max-width:260px"/>
+    <button onclick="startPairing()">Demander un code</button>
+    <p id="pairingOut" class="muted"></p>
+
+    <h3>Déconnexion</h3>
+    <button onclick="disconnect()">Se déconnecter (logout)</button>
+  </div>
+
+<script>
+const fields = ["ownerFirstName","ownerLastName","businessName","businessDescription","businessServices","businessDoc","businessHours","businessTimezone","businessOpenTime","businessCloseTime","businessAddress","businessWebsite","businessPhone"];
+
+function checkWarn(c){
+  const missing = [];
+  if(!c.businessName || !c.businessName.trim()) missing.push("le nom de l’entreprise");
+  if(!c.businessDoc || !c.businessDoc.trim()) missing.push("le document descriptif complet (services, tarifs, etc.)");
+  const box = document.getElementById('warnBox');
+  if(missing.length){
+    box.style.display='block';
+    box.textContent = "⚠️ Pour de meilleures réponses automatiques, renseignez au minimum : " + missing.join(" et ") + ". Sans ça, le bot répondra de façon générique.";
+  } else {
+    box.style.display='none';
+    box.textContent='';
+  }
+}
+
+async function loadConfig(){
+  const r = await fetch('/config');
+  const j = await r.json();
+  const c = j.config || {};
+  fields.forEach(f => { if(document.getElementById(f)) document.getElementById(f).value = c[f] || ''; });
+  if(!document.getElementById('businessTimezone').value) document.getElementById('businessTimezone').value = 'Europe/Paris';
+  if(!document.getElementById('businessOpenTime').value) document.getElementById('businessOpenTime').value = '09:00';
+  if(!document.getElementById('businessCloseTime').value) document.getElementById('businessCloseTime').value = '18:00';
+  checkWarn(c);
+}
+async function saveConfig(){
+  const payload = {};
+  fields.forEach(f => payload[f] = document.getElementById(f).value);
+  const r = await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const j = await r.json();
+  document.getElementById('saveMsg').textContent = j.ok ? 'Enregistré.' : 'Erreur.';
+  checkWarn(j.config || payload);
+  setTimeout(()=>document.getElementById('saveMsg').textContent='',3000);
+}
+async function refreshStatus(){
+  const r = await fetch('/status');
+  const j = await r.json();
+  document.getElementById('status').textContent = 'Statut: ' + j.status;
+  let extra = '';
+  if(j.pairingCode) extra += 'Code de jumelage: ' + j.pairingCode + '\\n';
+  if(j.disconnectReason) extra += 'Dernière raison: ' + j.disconnectReason;
+  document.getElementById('extra').textContent = extra;
+}
+async function startQr(){ await fetch('/connect/qr',{method:'POST'}); setTimeout(refreshStatus,1500); alert('QR demandé. Ouvre "Ouvrir la page QR".'); }
+async function startPairing(){
+  const phone = document.getElementById('phone').value.trim();
+  const r = await fetch('/connect/pairing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});
+  const j = await r.json();
+  document.getElementById('pairingOut').textContent = j.error ? ('Erreur: '+j.error) : (j.message || 'OK');
+  setTimeout(refreshStatus,3000);
+}
+async function disconnect(){ await fetch('/disconnect',{method:'POST'}); refreshStatus(); }
+loadConfig();
+refreshStatus();
+setInterval(refreshStatus, 5000);
+</script>
+</body>
+</html>`;
+  reply.type("text/html").send(html);
+});
+
+const port = Number(process.env.PORT || 3000);
+initDb()
+  .then(() => {
+    app.listen({ port, host: "0.0.0.0" }).then(() => {
+      logger.info({ port, CONFIG_PATH, SESSIONS_DIR }, "HTTP server listening (Postgres)");
+    });
+  })
+  .catch((err) => {
+    logger.error(err, "Failed to init DB");
+    process.exit(1);
+  });
