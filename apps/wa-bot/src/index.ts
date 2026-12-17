@@ -384,7 +384,7 @@ function wantsHuman(text: string): boolean {
 
 function buildGreetingReply(): string {
   const biz = config.businessName || "notre entreprise";
-  let msg = `Bonjour et bienvenue chez ${biz} ! 👋\n\n`;
+  let msg = `Bonjour et bienvenue chez ${biz}.\n\n`;
   if (config.businessServices?.trim()) {
     msg += `Nous proposons notamment : ${config.businessServices.trim()}\n\n`;
   } else if (config.businessDoc?.trim()) {
@@ -395,9 +395,9 @@ function buildGreetingReply(): string {
   } else {
     msg += `Comment pouvons-nous vous aider aujourd’hui ?\n\n`;
   }
-  if (config.businessHours?.trim()) msg += `⏰ Horaires : ${config.businessHours.trim()}\n`;
-  if (config.businessPhone?.trim()) msg += `📞 Contact : ${config.businessPhone.trim()}\n`;
-  if (config.businessWebsite?.trim()) msg += `🌐 Site : ${config.businessWebsite.trim()}\n`;
+  if (config.businessHours?.trim()) msg += `Horaires : ${config.businessHours.trim()}\n`;
+  if (config.businessPhone?.trim()) msg += `Contact : ${config.businessPhone.trim()}\n`;
+  if (config.businessWebsite?.trim()) msg += `Site : ${config.businessWebsite.trim()}\n`;
   msg += `\nDites-nous ce que vous cherchez (service, prix, disponibilité…) et nous vous répondons rapidement.`;
   return msg;
 }
@@ -450,7 +450,7 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
   if (!isWithinBusinessHours()) {
     const biz = config.businessName || "notre entreprise";
     const hours = config.businessHours || `${config.businessOpenTime || "09:00"}–${config.businessCloseTime || "18:00"}`;
-    const reply = `Merci pour votre message. ${biz} est actuellement fermé.\n⏰ Horaires d'ouverture : ${hours} (${config.businessTimezone || "Europe/Paris"}).\n\nVous pouvez laisser votre message ici, nous vous répondrons dès la réouverture.`;
+    const reply = `Merci pour votre message. ${biz} est actuellement fermé.\nHoraires d'ouverture : ${hours} (${config.businessTimezone || "Europe/Paris"}).\n\nVous pouvez laisser votre message ici, nous vous répondrons dès la réouverture.`;
     await sock.sendMessage(from, { text: reply });
     await saveMessage(accId, from, "bot", reply);
     logger.info({ from }, "auto-reply sent (out of hours)");
@@ -692,7 +692,7 @@ function checkWarn(c){
   const box = document.getElementById('warnBox');
   if(missing.length){
     box.style.display='block';
-    box.textContent = "⚠️ Pour de meilleures réponses automatiques, renseignez au minimum : " + missing.join(" et ") + ". Sans ça, le bot répondra de façon générique.";
+    box.textContent = "Attention : pour de meilleures réponses automatiques, renseignez au minimum : " + missing.join(" et ") + ". Sans ça, le bot répondra de façon générique.";
   } else {
     box.style.display='none';
     box.textContent='';
