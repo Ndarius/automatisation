@@ -301,7 +301,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   if (web) systemContext += `\nSite: ${web}`;
   if (phone) systemContext += `\nTéléphone: ${phone}`;
   systemContext += `\n\nContexte récent:\n${historyText || "(aucun)"}`;
-  systemContext += `\nSi la conversation est déjà engagée (plusieurs échanges), n'ajoute pas de présentation longue des services à chaque fois : réponds directement. Si une question concerne des prix/tarifs présents dans les infos, donne-les.`;
+  systemContext += `\nSi la conversation est déjà engagée (plusieurs échanges), ne salue pas à chaque message et n'ajoute pas de présentation longue des services à chaque fois : réponds directement. Si une question concerne des prix/tarifs présents dans les infos, donne-les.`;
   systemContext += `\nSi la personne demande une assistance dans nos domaines d'intervention : demande-lui de décrire son problème clairement, puis collecte les informations nécessaires (contexte, détails utiles, urgence, coordonnées si besoin) avant de proposer une suite (devis, prise de contact, rendez-vous).`;
   systemContext += `\nSi la personne veut un rendez-vous pour parler d'un projet : demande la date et l'heure souhaitées, le sujet/projet en bref et ses coordonnées si utiles. Tiens compte des horaires d'ouverture indiqués (si présents) et indique si le créneau semble compatible en général. Précise que la disponibilité est confirmée par l'équipe et que, en cas de plusieurs demandes sur le même créneau, les confirmations se font selon l'ordre de validation (propose des alternatives si besoin). Ne promets jamais un créneau définitif sans confirmation ; propose de prendre note de la demande et de revenir vers elle.`;
   systemContext += `\nSi la personne demande un stage/demande de stage : explique clairement la procédure. Demande-lui d'envoyer les documents suivants : acte de naissance, CV et CIP. Informe-la qu'un paiement de 15000 (montant à préciser selon la devise de l'entreprise si besoin) est requis. Indique qu'elle peut envoyer les documents directement sur WhatsApp ici, ou les déposer sur le site web de l'entreprise si un site est indiqué; si un site web est fourni, mentionne-le.`;
@@ -463,7 +463,17 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
 
   let reply: string;
   if (isGreeting(text)) {
-    reply = buildGreetingReply();
+    const recentMsgs = await getLastMessages(accId, from, 2);
+    let hoursSince = 999;
+    if (recentMsgs.length >= 2) {
+      const prevTs = recentMsgs[recentMsgs.length - 2].ts;
+      hoursSince = (Date.now() - prevTs) / (1000 * 60 * 60);
+    }
+    if (hoursSince >= 2) {
+      reply = buildGreetingReply();
+    } else {
+      reply = await generateAiReply(text, from, accId);
+    }
   } else if (isThanks(text)) {
     const biz = config.businessName || "notre équipe";
     reply = `Avec plaisir ! Si vous avez d’autres questions concernant ${biz}, je suis là pour vous aider.`;
