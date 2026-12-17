@@ -305,7 +305,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   const web = config.businessWebsite?.trim();
   const phone = config.businessPhone?.trim();
 
-  let systemContext = `Tu es l'assistant WhatsApp professionnel de ${bizName}. Détecte la langue du client et réponds dans la même langue. Sois clair et poli.`;
+  let systemContext = `Tu es l'assistant WhatsApp professionnel de ${bizName}. Détecte la langue du client et réponds dans la même langue. Sois clair et poli. Mentionne le nom de l'entreprise (${bizName}) quand c'est naturel.`;
   if (doc) {
     systemContext += `\n\nInformations entreprise (source de vérité, utilise-la pour tarifs/services):\n${doc}`;
   } else {
@@ -428,7 +428,15 @@ function wantsHuman(text: string): boolean {
 
 function buildGreetingReply(): string {
   const biz = config.businessName || "notre entreprise";
-  let msg = `Bonjour et bienvenue chez ${biz}.\n\n`;
+  let greeting = "Bonjour";
+  try {
+    const tz = config.businessTimezone || "Europe/Paris";
+    const hour = Number(new Intl.DateTimeFormat("fr-FR", { timeZone: tz, hour: "2-digit", hour12: false }).formatToParts(new Date()).find(p => p.type === "hour")?.value || "12");
+    if (hour < 12) greeting = "Bonjour";
+    else if (hour < 18) greeting = "Bon après-midi";
+    else greeting = "Bonsoir";
+  } catch {}
+  let msg = `${greeting} et bienvenue chez ${biz}.\n\n`;
   if (config.businessServices?.trim()) {
     msg += `Nous proposons notamment : ${config.businessServices.trim()}\n\n`;
   } else if (config.businessDoc?.trim()) {
