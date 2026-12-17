@@ -272,9 +272,25 @@ async function startSocket(mode: "qr" | "pairing", pairingPhone?: string) {
   }
 }
 
+function getGeminiConfig(): { apiKey: string; requestedModel: string; model: string; baseUrl: string } {
+  const apiKey = process.env.AI_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
+  const requestedModel = (process.env.AI_MODEL || "gemini-3.5-flash-lite").trim();
+  const retiredAliases = new Set([
+    "gemini-1.5-flash",
+    "gemini-1.5-flash-001",
+    "gemini-1.5-flash-002",
+    "gemini-1.5-flash-latest",
+  ]);
+  const model = retiredAliases.has(requestedModel) ? "gemini-3.5-flash-lite" : requestedModel;
+  const baseUrl = (process.env.AI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+  return { apiKey, requestedModel, model, baseUrl };
+}
+
 async function generateAiReply(incomingText: string, from: string, accountId: string): Promise<string> {
   const history = await getLastMessages(accountId, from, 10);
-  const historyText = history.map(h => {
+  // The current incoming message is passed separately as the user turn below.
+  const previousHistory = history.length > 0 ? history.slice(0, -1) : history;
+  const historyText = previousHistory.map(h => {
     if (h.direction === "in") return `Client: ${h.text}`;
     if (h.direction === "bot") return `Assistant: ${h.text}`;
     return `Vous: ${h.text}`;
@@ -300,43 +316,71 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   if (addr) systemContext += `\nAdresse: ${addr}`;
   if (web) systemContext += `\nSite: ${web}`;
   if (phone) systemContext += `\nTéléphone: ${phone}`;
-  systemContext += `\n\nContexte récent:\n${historyText || "(aucun)"}`;
-  systemContext += `\nSi la conversation est déjà engagée (plusieurs échanges), ne salue pas à chaque message et n'ajoute pas de présentation longue des services à chaque fois : réponds directement. Si une question concerne des prix/tarifs présents dans les infos, donne-les.`;
+  systemContext += `\n\nHistorique récent de la conversation:\n${historyText || "(aucun)"}`;
+  systemContext += `\nSi le client vous salue, accueillez-le brièvement et demandez comment vous pouvez l'aider. S'il vous remercie, répondez simplement et naturellement.`;
+  systemContext += `\nSi la conversation est déjà engagée (plusieurs échanges), ne salue pas à chaque message et n'ajoute pas une présentation longue des services à chaque fois : réponds directement. Si une question concerne des prix/tarifs présents dans les infos, donne-les.`;
   systemContext += `\nSi la personne demande une assistance dans nos domaines d'intervention : demande-lui de décrire son problème clairement, puis collecte les informations nécessaires (contexte, détails utiles, urgence, coordonnées si besoin) avant de proposer une suite (devis, prise de contact, rendez-vous).`;
   systemContext += `\nSi la personne veut un rendez-vous pour parler d'un projet : demande la date et l'heure souhaitées, le sujet/projet en bref et ses coordonnées si utiles. Tiens compte des horaires d'ouverture indiqués (si présents) et indique si le créneau semble compatible en général. Précise que la disponibilité est confirmée par l'équipe et que, en cas de plusieurs demandes sur le même créneau, les confirmations se font selon l'ordre de validation (propose des alternatives si besoin). Ne promets jamais un créneau définitif sans confirmation ; propose de prendre note de la demande et de revenir vers elle.`;
   systemContext += `\nSi la personne demande un stage/demande de stage : explique clairement la procédure. Demande-lui d'envoyer les documents suivants : acte de naissance, CV et CIP. Informe-la qu'un paiement de 15000 (montant à préciser selon la devise de l'entreprise si besoin) est requis. Indique qu'elle peut envoyer les documents directement sur WhatsApp ici, ou les déposer sur le site web de l'entreprise si un site est indiqué; si un site web est fourni, mentionne-le.`;
-  systemContext += `\nSi tu ne peux pas aider ou si la demande est complexe, propose de contacter l'équipe ou d'écrire \"agent\" pour être mis en relation avec un humain.`;
+  systemContext += `\nSi tu ne peux pas aider ou si la demande est complexe, propose de contacter l'équipe ou d'écrire "agent" pour être mis en relation avec un humain.`;
 
-  if (process.env.AI_API_KEY) {
+  const { apiKey, requestedModel, model, baseUrl } = getGeminiConfig();
+  if (apiKey) {
+    const startedAt = Date.now();
+    if (model !== requestedModel) {
+      logger.warn({ requestedModel, model }, "Deprecated Gemini model replaced automatically");
+    }
+    logger.info({ model, accountId, messageLength: incomingText.length }, "Gemini request started");
     try {
-      const model = process.env.AI_MODEL || "gemini-1.5-pro";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.AI_API_KEY}`;
-      const prompt = `${systemContext}\n\nMessage du client: ${incomingText}`;
+      const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(25000),
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          systemInstruction: { parts: [{ text: systemContext }] },
+          contents: [{ role: "user", parts: [{ text: incomingText }] }],
         }),
       });
+      const data = await resp.json().catch(() => ({})) as any;
       if (!resp.ok) {
-        const errText = await resp.text();
-        logger.error({ status: resp.status, errText }, "Gemini API error");
+        const apiMessage = data?.error?.message || "No error message returned";
+        logger.error({
+          status: resp.status,
+          statusText: resp.statusText,
+          model,
+          accountId,
+          apiMessage,
+          elapsedMs: Date.now() - startedAt,
+        }, "Gemini API request failed");
       } else {
-        const data = await resp.json() as any;
-        const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("")?.trim();
-        if (text) return text;
-        logger.warn({ data }, "Gemini response empty/unexpected");
+        const text = data?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("").trim();
+        if (text) {
+          logger.info({ model, accountId, elapsedMs: Date.now() - startedAt }, "Gemini reply generated");
+          return text;
+        }
+        const blockReason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "unknown";
+        logger.warn({ model, accountId, blockReason, elapsedMs: Date.now() - startedAt }, "Gemini returned no usable text");
       }
-    } catch (e) {
-      logger.error(e, "Gemini call failed");
+    } catch (e: any) {
+      logger.error({
+        model,
+        accountId,
+        errorName: e?.name || "Error",
+        errorMessage: e?.message || String(e),
+        elapsedMs: Date.now() - startedAt,
+      }, "Gemini request could not complete");
     }
+  } else {
+    logger.error("No Gemini API key configured. Set AI_API_KEY (or GEMINI_API_KEY) in the deployment environment.");
   }
 
-  // Template fallback
-  return `Bonjour, merci de contacter ${bizName}. Votre message a bien été reçu. Nous vous répondrons dans les meilleurs délais.`;
+  logger.warn({ accountId }, "Using fallback reply because Gemini is unavailable");
+  return `Bonjour, merci de contacter ${bizName}. Je rencontre actuellement un problème technique et ne peux pas répondre précisément à votre demande. Votre message a bien été enregistré ; merci de réessayer un peu plus tard.`;
 }
-
 function isWithinBusinessHours(): boolean {
   try {
     const tz = config.businessTimezone || "Europe/Paris";
@@ -457,25 +501,7 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
     return;
   }
 
-  let reply: string;
-  if (isGreeting(text)) {
-    const recentMsgs = await getLastMessages(accId, from, 2);
-    let hoursSince = 999;
-    if (recentMsgs.length >= 2) {
-      const prevTs = recentMsgs[recentMsgs.length - 2].ts;
-      hoursSince = (Date.now() - prevTs) / (1000 * 60 * 60);
-    }
-    if (hoursSince >= 2) {
-      reply = buildGreetingReply();
-    } else {
-      reply = await generateAiReply(text, from, accId);
-    }
-  } else if (isThanks(text)) {
-    const biz = config.businessName || "notre équipe";
-    reply = `Avec plaisir ! Si vous avez d’autres questions concernant ${biz}, je suis là pour vous aider.`;
-  } else {
-    reply = await generateAiReply(text, from, accId);
-  }
+  const reply = await generateAiReply(text, from, accId);
 
   await sock.sendMessage(from, { text: reply });
   await saveMessage(accId, from, "bot", reply);
@@ -664,7 +690,8 @@ const port = Number(process.env.PORT || 3000);
 initDb()
   .then(() => {
     app.listen({ port, host: "0.0.0.0" }).then(() => {
-      logger.info({ port, CONFIG_PATH, SESSIONS_DIR }, "HTTP server listening (Postgres)");
+      const ai = getGeminiConfig();
+      logger.info({ port, CONFIG_PATH, SESSIONS_DIR, aiConfigured: !!ai.apiKey, aiModel: ai.model }, "HTTP server listening (Postgres)");
     });
   })
   .catch((err) => {

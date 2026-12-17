@@ -14,7 +14,7 @@ Ouvre ensuite: http://localhost:3000
 ## Utilisation
 1. Sur la page web: renseigne le **profil/entreprise** (et colle un **document complet** avec tarifs si besoin), enregistre.
 2. Connecte WhatsApp: **QR** ou **code de jumelage** (numéro international ex: `33612345678`).
-3. Réponses auto: par défaut un template utilise tes infos + les 10 derniers messages (contexte). Pour une vraie IA, mets `AI_API_KEY` (et options) dans `.env`, implémente l’appel dans `generateAiReply()` (`apps/wa-bot/src/index.ts`), puis rebuild.
+3. Réponses auto: par défaut un template utilise tes infos + les 10 derniers messages (contexte). Pour les réponses IA, mets ta clé Google AI Studio dans `AI_API_KEY` et le modèle `gemini-3.5-flash-lite` dans `AI_MODEL` (modèle avec niveau gratuit selon les limites Google) dans `.env`, puis rebuild. Les anciennes valeurs `gemini-1.5-flash` sont automatiquement converties vers ce modèle. La même clé peut être fournie via `GEMINI_API_KEY` ou `GOOGLE_API_KEY`.
 
 > Astuce Docker: tu peux ajouter un `env_file: - .env` dans `docker-compose.yml` pour charger les variables IA.
 
