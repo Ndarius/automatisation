@@ -323,7 +323,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   systemContext += `\nSi la personne demande une assistance dans nos domaines d'intervention : demande-lui de décrire son problème clairement, puis collecte les informations nécessaires (contexte, détails utiles, urgence, coordonnées si besoin) avant de proposer une suite (devis, prise de contact, rendez-vous).`;
   systemContext += `\nSi la personne veut un rendez-vous pour parler d'un projet : demande la date et l'heure souhaitées, le sujet/projet en bref et ses coordonnées si utiles. Tiens compte des horaires d'ouverture indiqués (si présents) et indique si le créneau semble compatible en général. Précise que la disponibilité est confirmée par l'équipe et que, en cas de plusieurs demandes sur le même créneau, les confirmations se font selon l'ordre de validation (propose des alternatives si besoin). Ne promets jamais un créneau définitif sans confirmation ; propose de prendre note de la demande et de revenir vers elle.`;
   systemContext += `\nSi la personne demande un stage/demande de stage : explique clairement la procédure. Demande-lui d'envoyer les documents suivants : acte de naissance, CV et CIP. Informe-la qu'un paiement de 15000 (montant à préciser selon la devise de l'entreprise si besoin) est requis. Indique qu'elle peut envoyer les documents directement sur WhatsApp ici, ou les déposer sur le site web de l'entreprise si un site est indiqué; si un site web est fourni, mentionne-le.`;
-  systemContext += `\nSi tu ne peux pas aider ou si la demande est complexe, propose de contacter l'équipe ou d'écrire "agent" pour être mis en relation avec un humain.`;
+  systemContext += `\nSi tu ne connais pas une réponse ou si la question dépasse les informations disponibles, réponds honnêtement sans inventer en t’aidant des infos disponibles. Précise alors que s’il n’est pas satisfait, il peut écrire "agent" et un membre de l’équipe lui répondra. Continue malgré tout d’aider au mieux.`;
 
   const { apiKey, requestedModel, model, baseUrl } = getGeminiConfig();
   if (apiKey) {
@@ -473,7 +473,7 @@ async function handleIncomingMessage(sock: any, msg: any, text: string) {
   const recent = await getLastMessages(accId, from, 1);
   if (recent.length > 0 && recent[0].direction === "owner") {
     const ageMs = Date.now() - recent[0].ts;
-    if (ageMs < 30 * 60 * 1000) {
+    if (ageMs < 20 * 60 * 1000) {
       logger.info({ from, ageMs }, "skipping auto-reply: you replied recently (handoff)");
       await saveMessage(accId, from, "in", text);
       return;
