@@ -590,33 +590,53 @@ app.get("/", async (req, reply) => {
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>WA Automation - Configuration</title>
   <style>
-    *{box-sizing:border-box}
-    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:960px;margin:0 auto;padding:1.5rem 1rem;line-height:1.55;background:#f5f6f8;color:#1f2937}
-    h1{font-size:1.75rem;margin-bottom:.25rem;color:#111827}
-    h2{font-size:1.25rem;margin:0 0 .75rem;color:#1f2937}
-    h3{font-size:1.05rem;margin:1rem 0 .5rem;color:#374151}
-    .card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:1.25rem 1.5rem;margin:1.25rem 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-    .warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:.875rem 1rem;border-radius:8px;margin:1rem 0}
-    button{padding:.5rem 1rem;cursor:pointer;margin-right:.4rem;margin-top:.4rem;background:#2563eb;color:#fff;border:none;border-radius:6px;font-size:.9rem}
-    button:hover{background:#1d4ed8}
-    input,textarea{padding:.55rem .7rem;width:100%;max-width:100%;border:1px solid #d1d5db;border-radius:6px;font-size:.95rem}
-    input:focus,textarea:focus{outline:2px solid #93c5fd;outline-offset:0;border-color:#2563eb}
-    label{display:block;margin-top:.85rem;margin-bottom:.25rem;font-weight:600;font-size:.875rem;color:#374151}
-    .muted{color:#6b7280;font-size:.9rem}
-    .row{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
-    @media(max-width:700px){.row{grid-template-columns:1fr}}
-    code{background:#f3f4f6;padding:.15rem .4rem;border-radius:4px;font-size:.85em}
-    a{color:#2563eb}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:linear-gradient(180deg,#eef2f7 0%,#f8fafc 40%,#f1f5f9 100%);min-height:100vh;color:#0f172a;line-height:1.6}
+    .container{max-width:980px;margin:0 auto;padding:2rem 1.25rem 3rem}
+    .page-header{margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid #e2e8f0}
+    .page-header h1{font-size:2rem;font-weight:700;color:#0f172a;letter-spacing:-0.02em;margin-bottom:.5rem}
+    .page-header .subtitle{color:#475569;font-size:1.05rem;max-width:65ch}
+    .card{background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:1.75rem 2rem;margin-bottom:1.5rem;box-shadow:0 4px 6px -1px rgba(0,0,0,.05),0 2px 4px -2px rgba(0,0,0,.05)}
+    .card-title{font-size:1.2rem;font-weight:600;color:#1e293b;margin-bottom:1.25rem;padding-bottom:.75rem;border-bottom:2px solid #e2e8f0}
+    .warn{background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:1px solid #f59e0b;border-left:4px solid #d97706;color:#78350f;padding:1rem 1.25rem;border-radius:10px;margin-bottom:1.5rem;font-size:.95rem}
+    .btn{display:inline-flex;align-items:center;gap:.35rem;padding:.6rem 1.25rem;cursor:pointer;background:#0d9488;color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:500;transition:background .15s ease,transform .1s ease}
+    .btn:hover{background:#0f766e}
+    .btn:active{transform:scale(0.98)}
+    .btn-secondary{background:#334155}
+    .btn-secondary:hover{background:#1e293b}
+    .btn-outline{background:#fff;color:#334155;border:1px solid #cbd5e1}
+    .btn-outline:hover{background:#f1f5f9}
+    .form-group{margin-bottom:1.25rem}
+    .form-group:last-child{margin-bottom:0}
+    label{display:block;margin-bottom:.4rem;font-weight:500;font-size:.875rem;color:#334155}
+    .field-hint{font-size:.8rem;color:#64748b;margin-top:.25rem}
+    input[type="text"],input[type="time"],input:not([type]),textarea{width:100%;padding:.65rem .85rem;border:1px solid #cbd5e1;border-radius:8px;font-size:.95rem;background:#fff;color:#0f172a;transition:border-color .15s,box-shadow .15s}
+    input::placeholder,textarea::placeholder{color:#94a3b8}
+    input:focus,textarea:focus{outline:none;border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.15)}
+    textarea{resize:vertical;min-height:80px}
+    .muted{color:#64748b;font-size:.9rem}
+    .row{display:grid;grid-template-columns:repeat(2,1fr);gap:1.5rem}
+    @media(max-width:720px){.row{grid-template-columns:1fr}}
+    code{background:#f1f5f9;color:#334155;padding:.2rem .45rem;border-radius:4px;font-size:.85em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    a{color:#0d9488;text-decoration:none}
+    a:hover{text-decoration:underline}
+    .status-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin:1rem 0}
+    .status-box p{margin:.25rem 0}
+    .actions{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+    .save-msg{margin-left:.5rem;font-weight:500;color:#0d9488}
   </style>
 </head>
 <body>
-  <h1>WhatsApp Automation (entreprise)</h1>
-  <p class="muted">Renseigne les infos de ton entreprise, enregistre, puis connecte WhatsApp (QR ou code de jumelage).</p>
+  <div class="container">
+    <header class="page-header">
+      <h1>WhatsApp Automation</h1>
+      <p class="subtitle">Renseignez les informations de votre entreprise, enregistrez, puis connectez WhatsApp (QR code ou code de jumelage) pour activer les réponses automatiques.</p>
+    </header>
 
-  <div id="warnBox" class="warn" style="display:none;"></div>
+    <div id="warnBox" class="warn" style="display:none;"></div>
 
-  <div class="card">
-    <h2>1) Profil & informations entreprise</h2>
+    <section class="card">
+      <h2 class="card-title">1. Profil et informations entreprise</h2>
     <div class="row">
       <div>
         <label>Prénom (responsable)</label>
@@ -656,29 +676,46 @@ app.get("/", async (req, reply) => {
     <input id="businessWebsite" placeholder="https://..."/>
     <label>Téléphone de contact</label>
     <input id="businessPhone" placeholder="+33..."/>
-    <button onclick="saveConfig()">Enregistrer</button>
-    <span id="saveMsg" class="muted"></span>
-  </div>
+    <div class="actions">
+      <button class="btn" type="button" onclick="saveConfig()">Enregistrer les informations</button>
+      <span id="saveMsg" class="save-msg"></span>
+    </div>
+  </section>
 
-  <div class="card">
-    <h2>2) Connexion WhatsApp</h2>
-    <p id="status">Statut: ...</p>
-    <p id="extra" class="muted"></p>
-    <button onclick="refreshStatus()">Rafraîchir</button>
+  <section class="card">
+    <h2 class="card-title">2. Connexion WhatsApp</h2>
+    <div class="status-box">
+      <p><strong>Statut :</strong> <span id="status">...</span></p>
+      <p id="extra" class="muted"></p>
+    </div>
+    <div class="actions" style="border-top:none;padding-top:0;margin-top:0">
+      <button class="btn btn-outline" type="button" onclick="refreshStatus()">Rafraîchir le statut</button>
+    </div>
 
     <h3>Option A — QR Code</h3>
-    <button onclick="startQr()">Générer / démarrer QR</button>
-    <p><a href="/qr" target="_blank">Ouvrir la page QR</a></p>
+    <p class="muted">Générez un QR code puis scannez-le depuis WhatsApp (Appareils liés).</p>
+    <div class="actions" style="border-top:none;padding-top:0">
+      <button class="btn" type="button" onclick="startQr()">Générer le QR code</button>
+      <a class="btn btn-outline" href="/qr" target="_blank" style="text-decoration:none">Ouvrir la page QR</a>
+    </div>
 
     <h3>Option B — Code de jumelage</h3>
-    <p class="muted">Numéro international sans + (ex: 33612345678)</p>
-    <input id="phone" placeholder="33612345678" style="max-width:260px"/>
-    <button onclick="startPairing()">Demander un code</button>
+    <p class="muted">Numéro international sans le signe + (exemple : 33612345678).</p>
+    <div class="form-group" style="max-width:320px">
+      <input id="phone" type="text" placeholder="33612345678"/>
+    </div>
+    <div class="actions" style="border-top:none;padding-top:0">
+      <button class="btn" type="button" onclick="startPairing()">Demander un code</button>
+    </div>
     <p id="pairingOut" class="muted"></p>
 
     <h3>Déconnexion</h3>
-    <button onclick="disconnect()">Se déconnecter (logout)</button>
+    <div class="actions" style="border-top:none;padding-top:0">
+      <button class="btn btn-secondary" type="button" onclick="disconnect()">Se déconnecter</button>
+    </div>
+  </section>
   </div>
+<script>
 
 <script>
 const fields = ["ownerFirstName","ownerLastName","businessName","businessDescription","businessServices","businessDoc","businessHours","businessTimezone","businessOpenTime","businessCloseTime","businessAddress","businessWebsite","businessPhone"];
