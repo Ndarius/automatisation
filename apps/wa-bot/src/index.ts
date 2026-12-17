@@ -306,7 +306,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   const web = config.businessWebsite?.trim();
   const phone = config.businessPhone?.trim();
 
-  let systemContext = `Tu es l'assistant WhatsApp professionnel de ${bizName}. Détecte la langue du client et réponds dans la même langue. Sois clair et poli. Mentionne le nom de l'entreprise (${bizName}) quand c'est naturel.`;
+  let systemContext = `Tu es l'assistant WhatsApp professionnel de ${bizName}. Détecte la langue du client et réponds dans la même langue. Sois clair et poli. Mentionne le nom de l'entreprise (${bizName}) quand c'est naturel. Réponds en texte simple adapté à WhatsApp, sans mise en forme markdown (pas d'astérisques, pas de dièses).`;
   if (doc) {
     systemContext += `\n\nInformations entreprise (source de vérité, utilise-la pour tarifs/services):\n${doc}`;
   } else {
