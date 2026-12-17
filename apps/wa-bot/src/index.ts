@@ -726,7 +726,9 @@ async function loadAccounts(){
   if(!j.accounts || j.accounts.length===0){ el.textContent='Aucun compte.'; return; }
   el.innerHTML = j.accounts.map(a => {
     const active = a.id === j.activeAccountId ? ' (actif)' : '';
-    return `<div style="margin:.25rem 0">${a.name} <code>${a.id}</code>${active} ${a.id!==j.activeAccountId?`<button onclick="setActiveAccount('${a.id}')">Activer</button>`:''}</div>`;
+    let btn = '';
+    if (a.id !== j.activeAccountId) btn = '<button onclick="setActiveAccount(\'' + a.id + '\')">Activer</button>';
+    return '<div style="margin:.25rem 0">' + a.name + ' <code>' + a.id + '</code>' + active + ' ' + btn + '</div>';
   }).join('');
 }
 async function createAccount(){
