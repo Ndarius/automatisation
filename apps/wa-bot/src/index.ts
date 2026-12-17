@@ -584,197 +584,81 @@ app.post("/disconnect", async (req, reply) => {
 
 app.get("/", async (req, reply) => {
   const html = `<!doctype html>
-<html>
+<html lang="fr">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>WA Automation - Configuration</title>
+  <meta name="theme-color" content="#f6f7f5"/>
+  <title>Clair — Automatisation WhatsApp</title>
   <style>
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:linear-gradient(180deg,#eef2f7 0%,#f8fafc 40%,#f1f5f9 100%);min-height:100vh;color:#0f172a;line-height:1.6}
-    .container{max-width:980px;margin:0 auto;padding:2rem 1.25rem 3rem}
-    .page-header{margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid #e2e8f0}
-    .page-header h1{font-size:2rem;font-weight:700;color:#0f172a;letter-spacing:-0.02em;margin-bottom:.5rem}
-    .page-header .subtitle{color:#475569;font-size:1.05rem;max-width:65ch}
-    .card{background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:1.75rem 2rem;margin-bottom:1.5rem;box-shadow:0 4px 6px -1px rgba(0,0,0,.05),0 2px 4px -2px rgba(0,0,0,.05)}
-    .card-title{font-size:1.2rem;font-weight:600;color:#1e293b;margin-bottom:1.25rem;padding-bottom:.75rem;border-bottom:2px solid #e2e8f0}
-    .warn{background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:1px solid #f59e0b;border-left:4px solid #d97706;color:#78350f;padding:1rem 1.25rem;border-radius:10px;margin-bottom:1.5rem;font-size:.95rem}
-    .btn{display:inline-flex;align-items:center;gap:.35rem;padding:.6rem 1.25rem;cursor:pointer;background:#0d9488;color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:500;transition:background .15s ease,transform .1s ease}
-    .btn:hover{background:#0f766e}
-    .btn:active{transform:scale(0.98)}
-    .btn-secondary{background:#334155}
-    .btn-secondary:hover{background:#1e293b}
-    .btn-outline{background:#fff;color:#334155;border:1px solid #cbd5e1}
-    .btn-outline:hover{background:#f1f5f9}
-    .form-group{margin-bottom:1.25rem}
-    .form-group:last-child{margin-bottom:0}
-    label{display:block;margin-bottom:.4rem;font-weight:500;font-size:.875rem;color:#334155}
-    .field-hint{font-size:.8rem;color:#64748b;margin-top:.25rem}
-    input[type="text"],input[type="time"],input:not([type]),textarea{width:100%;padding:.65rem .85rem;border:1px solid #cbd5e1;border-radius:8px;font-size:.95rem;background:#fff;color:#0f172a;transition:border-color .15s,box-shadow .15s}
-    input::placeholder,textarea::placeholder{color:#94a3b8}
-    input:focus,textarea:focus{outline:none;border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.15)}
-    textarea{resize:vertical;min-height:80px}
-    .muted{color:#64748b;font-size:.9rem}
-    .row{display:grid;grid-template-columns:repeat(2,1fr);gap:1.5rem}
-    @media(max-width:720px){.row{grid-template-columns:1fr}}
-    code{background:#f1f5f9;color:#334155;padding:.2rem .45rem;border-radius:4px;font-size:.85em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-    a{color:#0d9488;text-decoration:none}
-    a:hover{text-decoration:underline}
-    .status-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin:1rem 0}
-    .status-box p{margin:.25rem 0}
-    .actions{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-    .save-msg{margin-left:.5rem;font-weight:500;color:#0d9488}
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+    :root{--ink:#172824;--muted:#75827d;--line:#e8ece8;--paper:#f6f7f5;--white:#fff;--green:#1d7457;--mint:#e6f3ec;--lime:#c9f06a;--orange:#fff3e8;--shadow:0 16px 48px rgba(28,47,38,.07)}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:'DM Sans',sans-serif;font-size:14px;line-height:1.55}button,input,textarea{font:inherit}button{cursor:pointer} .layout{min-height:100vh;display:grid;grid-template-columns:252px 1fr}
+    aside{background:#fff;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:34px}.brand{display:flex;align-items:center;gap:11px;padding:0 9px}.brandmark{width:38px;height:38px;border-radius:13px;background:var(--green);color:white;display:grid;place-items:center}.brandname{font:800 20px Manrope,sans-serif;letter-spacing:-.8px}.brandname span{color:var(--green)}.navlabel{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#9aa49f;font-weight:700;padding:0 12px;margin-bottom:9px}.nav{display:grid;gap:5px}.nav a{color:#687670;text-decoration:none;padding:11px 12px;border-radius:11px;display:flex;gap:12px;align-items:center;font-weight:600}.nav a.active{background:#edf5ef;color:var(--green)}.nav svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-bottom{margin-top:auto}.help{background:#f6f8f5;border:1px solid var(--line);padding:16px;border-radius:15px}.help strong{display:block;margin-bottom:5px}.help p{color:var(--muted);font-size:12px;margin:0 0 10px}.help a{font-size:12px;color:var(--green);font-weight:700;text-decoration:none}.profile{display:flex;gap:10px;align-items:center;margin:18px 5px 0}.avatar{width:34px;height:34px;border-radius:50%;background:#dce8df;color:var(--green);display:grid;place-items:center;font-weight:800}.profile b{font-size:12px;display:block}.profile small{font-size:11px;color:var(--muted)}
+    main{min-width:0;padding:0 44px 60px}.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);margin-bottom:34px}.crumb{color:var(--muted);font-size:13px}.crumb b{color:var(--ink)}.topright{display:flex;align-items:center;gap:12px}.account-select{border:1px solid var(--line);background:white;border-radius:10px;padding:9px 12px;color:var(--ink);font-weight:600}.icon-btn{width:38px;height:38px;border:1px solid var(--line);background:white;border-radius:11px;color:#66736c;display:grid;place-items:center}.icon-btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8}
+    .container{max-width:1120px;margin:auto}.heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:25px}.eyebrow{color:var(--green);font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:800;margin:0 0 9px}.heading h1{font:800 32px/1.15 Manrope,sans-serif;letter-spacing:-1.2px;margin:0}.heading p{color:var(--muted);margin:9px 0 0}.live-pill{border:1px solid var(--line);border-radius:99px;padding:8px 13px;background:white;display:flex;align-items:center;gap:8px;color:#66736c;font-weight:600;font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:#b4beb8}.dot.online{background:#28a36a;box-shadow:0 0 0 4px #e7f6ed}.dot.busy{background:#e9a43b;box-shadow:0 0 0 4px #fff3dc}
+    .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.8fr);gap:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.connect{overflow:hidden}.connect-head{padding:24px 25px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start}.connect-head h2,.card-title{font:700 18px Manrope,sans-serif;margin:0;letter-spacing:-.4px}.connect-head p{color:var(--muted);margin:5px 0 0;font-size:13px}.step-tag{font-size:11px;font-weight:700;color:var(--green);background:var(--mint);padding:6px 10px;border-radius:99px}.connect-body{padding:25px}.method-label{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:800;margin:0 0 8px}.method-title{font:700 22px Manrope,sans-serif;letter-spacing:-.5px;margin:0}.method-desc{color:var(--muted);margin:6px 0 21px;max-width:510px}.phone-row{display:flex;gap:10px}.phone-wrap{position:relative;flex:1}.phone-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:17px;color:#89958f}.phone{width:100%;height:49px;border:1px solid #dfe6df;border-radius:11px;background:#fbfcfb;padding:0 14px 0 42px;outline:none;transition:.2s}.phone:focus,.field:focus{border-color:#7dae94;box-shadow:0 0 0 3px #e5f2e9}.primary{border:0;background:var(--green);color:white;border-radius:11px;padding:0 19px;font-weight:700;min-height:49px;transition:.18s}.primary:hover{background:#155f46;transform:translateY(-1px)}.primary:disabled{opacity:.55;cursor:wait}.validation{color:#b04a32;font-size:12px;min-height:18px;margin:7px 0 0}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}.step{background:#f7f9f7;border-radius:12px;padding:13px 12px;min-height:92px}.step-num{width:22px;height:22px;border-radius:50%;background:#e4f1e8;color:var(--green);font-size:11px;font-weight:800;display:grid;place-items:center;margin-bottom:8px}.step b{font-size:12px;display:block}.step span{font-size:11px;color:var(--muted);display:block;margin-top:3px}.code-panel{display:none;margin-top:19px;padding:17px 18px;border-radius:13px;background:#f1f7ee;border:1px solid #dcebd9}.code-panel.show{display:flex;align-items:center;justify-content:space-between;gap:10px}.code-caption{font-size:11px;color:#617267;font-weight:700;text-transform:uppercase;letter-spacing:1px}.code-value{font:800 25px Manrope,sans-serif;letter-spacing:4px;color:var(--green);margin-top:2px}.copy-btn{border:1px solid #d4e2d6;border-radius:9px;background:white;padding:9px 12px;color:var(--green);font-weight:700;font-size:12px}.notice{font-size:11px;color:#78857e;margin:12px 0 0}.divider{height:1px;background:var(--line);margin:21px 0 15px}.quiet-link{border:0;background:none;padding:0;color:#87938c;font-size:12px;text-decoration:underline;text-underline-offset:3px}.connect-footer{display:flex;justify-content:space-between;align-items:center}.danger{border:0;background:#fff4f1;color:#a65440;border-radius:9px;padding:9px 12px;font-size:12px;font-weight:700}.statusline{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.statusline b{color:var(--ink)}
+    .right-col{display:grid;gap:16px}.info-card{padding:21px}.info-card h3{font:700 15px Manrope,sans-serif;margin:0 0 16px}.status-hero{background:#f0f7f1;border-radius:13px;padding:17px;display:flex;gap:12px;align-items:center}.status-icon{width:40px;height:40px;background:white;border-radius:12px;display:grid;place-items:center;color:var(--green);font-size:19px}.status-hero strong{display:block;font-size:13px}.status-hero small{color:var(--muted);font-size:11px}.stat-row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #f0f2f0;font-size:12px}.stat-row:last-child{border:0;padding-bottom:0}.stat-row span{color:var(--muted)}.status-code{color:var(--green);font-weight:700}.banner{display:flex;gap:12px;padding:14px 16px;background:var(--orange);border:1px solid #f5e3d2;border-radius:13px;color:#805631;font-size:12px}.banner b{display:block;color:#624522;margin-bottom:2px}.banner-icon{font-size:17px}.section-head{display:flex;align-items:center;justify-content:space-between;margin:32px 0 15px}.section-head h2{font:700 19px Manrope,sans-serif;letter-spacing:-.4px;margin:0}.section-head span{color:var(--muted);font-size:12px}.settings{padding:23px 25px}.settings h3{font:700 15px Manrope,sans-serif;margin:0 0 16px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 17px}.field-group{margin-bottom:13px}.field-group.full{grid-column:1/-1}.field-group label{display:block;font-size:12px;color:#45534c;font-weight:700;margin-bottom:6px}.field{width:100%;border:1px solid #e1e7e2;border-radius:9px;padding:10px 11px;background:#fff;outline:none;resize:vertical;min-height:41px}.field textarea{min-height:100px}.field-hint{color:var(--muted);font-size:11px;margin:-1px 0 7px}.actions{display:flex;align-items:center;gap:12px;margin-top:6px}.save{min-height:42px}.saved{font-size:12px;color:var(--green);font-weight:700}.accounts{padding:22px 25px}.account-list{display:grid;gap:8px}.account-item{display:flex;align-items:center;justify-content:space-between;padding:12px 13px;border:1px solid var(--line);border-radius:11px}.account-item b{font-size:13px}.account-item small{display:block;color:var(--muted);font-size:11px}.account-item button{background:#f0f6f1;border:0;color:var(--green);border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700}.create-row{display:flex;gap:8px;margin-top:13px}.create-row .field{max-width:280px}.create-row button{min-height:41px}.warn{display:none;margin:0 0 16px;background:#fff7eb;border:1px solid #f2dfbf;color:#885d28;border-radius:11px;padding:12px 15px;font-size:12px}.mobile-menu{display:none}
+    @media(max-width:1000px){main{padding:0 24px 45px}.layout{grid-template-columns:220px 1fr}.grid{grid-template-columns:1fr}.right-col{grid-template-columns:1fr 1fr}.banner{grid-column:1/-1}}
+    @media(max-width:720px){.layout{display:block}aside{display:none}main{padding:0 16px 40px}.topbar{height:65px;margin-bottom:25px}.mobile-menu{display:grid}.heading{align-items:flex-start;gap:10px}.heading h1{font-size:27px}.live-pill{font-size:0;padding:10px}.live-pill .dot{margin:0}.topright{gap:7px}.account-select{max-width:145px}.connect-head,.connect-body,.settings,.accounts{padding:19px}.phone-row{flex-direction:column}.primary{width:100%}.steps{grid-template-columns:1fr}.step{min-height:0;display:grid;grid-template-columns:22px 1fr;column-gap:10px;align-items:center}.step-num{grid-row:span 2;margin:0}.right-col{grid-template-columns:1fr}.banner{grid-column:auto}.form-grid{grid-template-columns:1fr}.field-group.full{grid-column:auto}.connect-footer{align-items:flex-start;gap:8px;flex-direction:column}}
   </style>
 </head>
 <body>
-  <div class="container">
-    <header class="page-header">
-      <h1>WhatsApp Automation</h1>
-      <p class="subtitle">Renseignez les informations de votre entreprise, enregistrez, puis connectez WhatsApp (QR code ou code de jumelage) pour activer les réponses automatiques.</p>
-    </header>
-
-    <div id="warnBox" class="warn" style="display:none;"></div>
-
-    <section class="card">
-      <h2 class="card-title">1. Profil et informations entreprise</h2>
-    <div class="row">
-      <div>
-        <label>Prénom (responsable)</label>
-        <input id="ownerFirstName" placeholder="Ex: Jean"/>
+<div class="layout">
+  <aside>
+    <div class="brand"><div class="brandmark"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20l1.2-4.8A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8.5 8.5c.6 2 2.2 3.6 4.2 4.2"/></svg></div><div class="brandname">clair<span>.</span></div></div>
+    <div><div class="navlabel">Espace de travail</div><nav class="nav"><a class="active" href="#dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>Vue d’ensemble</a><a href="#connexion"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 16v4h14v-4"/></svg>Connexion WhatsApp</a><a href="#entreprise"><svg viewBox="0 0 24 24"><path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 8h.01M12 8h.01M16 8h.01M8 12h.01M16 12h.01"/></svg>Profil entreprise</a></nav></div>
+    <div class="side-bottom"><div class="help"><strong>Besoin d’un coup de main ?</strong><p>Connectez votre compte en quelques étapes simples.</p><a href="#connexion">Voir le guide de connexion →</a></div><div class="profile"><div class="avatar">C</div><div><b>Votre espace</b><small>Administrateur</small></div></div></div>
+  </aside>
+  <main id="dashboard">
+    <div class="topbar"><div class="crumb"><button class="icon-btn mobile-menu" aria-label="Menu">☰</button> Tableau de bord <span style="color:#b4bcb7"> / </span> <b>Vue d’ensemble</b></div><div class="topright"><span class="account-select" id="accountSelect">Compte principal</span><button class="icon-btn" onclick="refreshStatus()" aria-label="Actualiser"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg></button></div></div>
+    <div class="container">
+      <div class="heading"><div><p class="eyebrow">Votre espace WhatsApp</p><h1>Bonjour, bienvenue.</h1><p>Configurez votre assistant et gérez votre connexion en un seul endroit.</p></div><div class="live-pill"><i class="dot" id="liveDot"></i><span id="liveLabel">Vérification…</span></div></div>
+      <div class="warn" id="warnBox"></div>
+      <div class="grid">
+        <section class="card connect" id="connexion">
+          <div class="connect-head"><div><h2>Connecter WhatsApp</h2><p>Associez votre numéro sans avoir à scanner de QR code.</p></div><span class="step-tag">MÉTHODE SIMPLE</span></div>
+          <div class="connect-body">
+            <p class="method-label">Connexion par numéro</p><h3 class="method-title">Recevez votre code de jumelage</h3><p class="method-desc">Saisissez le numéro WhatsApp de votre entreprise. Un code à usage unique apparaîtra ici : entrez-le dans l’application WhatsApp pour lier cet appareil.</p>
+            <div class="phone-row"><div class="phone-wrap"><span class="phone-icon">＋</span><input class="phone" id="phone" type="tel" inputmode="tel" placeholder="33 6 12 34 56 78" autocomplete="tel" aria-label="Numéro WhatsApp au format international"/></div><button class="primary" id="pairButton" onclick="startPairing()">Obtenir mon code <span aria-hidden="true">→</span></button></div><p class="validation" id="pairingOut" aria-live="polite"></p>
+            <div class="code-panel" id="codePanel"><div><div class="code-caption">Votre code de jumelage</div><div class="code-value" id="codeValue">—</div></div><button class="copy-btn" onclick="copyCode()">Copier le code</button></div>
+            <div class="steps"><div class="step"><span class="step-num">1</span><b>Ouvrez WhatsApp</b><span>Sur le téléphone associé au numéro.</span></div><div class="step"><span class="step-num">2</span><b>Appareils connectés</b><span>Menu ⋮ ou Réglages → Appareils connectés.</span></div><div class="step"><span class="step-num">3</span><b>Lier avec un numéro</b><span>Saisissez le code affiché ci-dessus.</span></div></div>
+            <p class="notice">Utilisez le numéro complet avec l’indicatif du pays, sans le signe « + ». Exemple : 33612345678.</p>
+            <div class="divider"></div><div class="connect-footer"><div class="statusline"><i class="dot" id="statusDot"></i><span id="statusText">Statut : vérification…</span></div><button class="danger" onclick="disconnect()">Déconnecter le compte</button></div>
+          </div>
+        </section>
+        <div class="right-col">
+          <section class="card info-card"><h3>État de la connexion</h3><div class="status-hero"><div class="status-icon">◉</div><div><strong id="statusTitle">En attente de connexion</strong><small id="statusSub">Connectez un numéro pour démarrer</small></div></div><div style="margin-top:11px"><div class="stat-row"><span>Compte actif</span><b id="activeAcc">—</b></div><div class="stat-row"><span>Mode de connexion</span><b class="status-code">Code de jumelage</b></div><div class="stat-row"><span>Automatisation</span><b id="autoState">En attente</b></div></div></section>
+          <div class="banner"><span class="banner-icon">✦</span><div><b>Des réponses plus pertinentes</b>Complétez votre profil et vos informations pour aider l’assistant à répondre avec précision.</div></div>
+        </div>
       </div>
-      <div>
-        <label>Nom</label>
-        <input id="ownerLastName" placeholder="Ex: Dupont"/>
-      </div>
+      <div class="section-head" id="entreprise"><h2>Profil entreprise</h2><span>Ces informations guident les réponses automatiques.</span></div>
+      <section class="card settings">
+        <h3>Informations générales</h3><div class="form-grid">
+          <div class="field-group"><label for="ownerFirstName">Prénom du responsable</label><input class="field" id="ownerFirstName" placeholder="Ex. Jean"/></div><div class="field-group"><label for="ownerLastName">Nom du responsable</label><input class="field" id="ownerLastName" placeholder="Ex. Dupont"/></div>
+          <div class="field-group full"><label for="businessName">Nom de l’entreprise <span style="color:#bd5948">*</span></label><input class="field" id="businessName" placeholder="Ex. Ma Société"/></div>
+          <div class="field-group full"><label for="businessDescription">Présentation courte</label><textarea class="field" id="businessDescription" rows="2" placeholder="Votre activité et votre positionnement…"></textarea></div>
+          <div class="field-group full"><label for="businessServices">Services ou produits</label><textarea class="field" id="businessServices" rows="2" placeholder="Les principaux services ou produits proposés…"></textarea></div>
+          <div class="field-group full"><label for="businessDoc">Informations détaillées <span style="color:#bd5948">*</span></label><p class="field-hint">Ajoutez vos offres, tarifs, conditions, questions fréquentes et zones desservies.</p><textarea class="field" id="businessDoc" rows="6" placeholder="Ex. Nos prestations…\nTarif A : …\nQuestions fréquentes : …"></textarea></div>
+          <div class="field-group"><label for="businessHours">Horaires affichés aux clients</label><input class="field" id="businessHours" placeholder="Lun–Ven, 9 h–18 h"/></div><div class="field-group"><label for="businessTimezone">Fuseau horaire</label><input class="field" id="businessTimezone" placeholder="Europe/Paris"/></div>
+          <div class="field-group"><label for="businessOpenTime">Heure d’ouverture</label><input class="field" id="businessOpenTime" type="time" value="09:00"/></div><div class="field-group"><label for="businessCloseTime">Heure de fermeture</label><input class="field" id="businessCloseTime" type="time" value="18:00"/></div>
+          <div class="field-group full"><label for="businessAddress">Adresse</label><input class="field" id="businessAddress" placeholder="Adresse de l’entreprise"/></div><div class="field-group"><label for="businessWebsite">Site internet</label><input class="field" id="businessWebsite" type="url" placeholder="https://…"/></div><div class="field-group"><label for="businessPhone">Téléphone de contact</label><input class="field" id="businessPhone" type="tel" placeholder="+33…"/></div>
+        </div><div class="actions"><button class="primary save" onclick="saveConfig()">Enregistrer les modifications</button><span class="saved" id="saveMsg" aria-live="polite"></span></div>
+      </section>
     </div>
-    <label>Nom de l’entreprise *</label>
-    <input id="businessName" placeholder="Ex: Ma Société SARL"/>
-    <label>Description courte</label>
-    <textarea id="businessDescription" rows="2" placeholder="Activité, positionnement..."></textarea>
-    <label>Services / produits (résumé)</label>
-    <textarea id="businessServices" rows="2" placeholder="Ex: Vente, SAV, rendez-vous..."></textarea>
-    <label>Document descriptif complet (recommandé) *</label>
-    <p class="muted">Colle ici une description complète: offres, <strong>tarifs/prix</strong>, conditions, FAQ, zones, etc. Le bot s’en servira pour répondre précisément.</p>
-    <textarea id="businessDoc" rows="8" placeholder="Ex: Nos prestations...\nTarif A: ...\nTarif B: ..."></textarea>
-    <label>Disponibilités / horaires (texte affiché)</label>
-    <input id="businessHours" placeholder="Ex: Lun–Ven 9h–18h"/>
-    <label>Fuseau horaire</label>
-    <input id="businessTimezone" placeholder="Ex: Europe/Paris"/>
-    <div class="row">
-      <div>
-        <label>Heure d'ouverture</label>
-        <input id="businessOpenTime" type="time" value="09:00"/>
-      </div>
-      <div>
-        <label>Heure de fermeture</label>
-        <input id="businessCloseTime" type="time" value="18:00"/>
-      </div>
-    </div>
-    <label>Adresse</label>
-    <input id="businessAddress" placeholder="Adresse complète"/>
-    <label>Site web</label>
-    <input id="businessWebsite" placeholder="https://..."/>
-    <label>Téléphone de contact</label>
-    <input id="businessPhone" placeholder="+33..."/>
-    <div class="actions">
-      <button class="btn" type="button" onclick="saveConfig()">Enregistrer les informations</button>
-      <span id="saveMsg" class="save-msg"></span>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2 class="card-title">2. Connexion WhatsApp</h2>
-    <div class="status-box">
-      <p><strong>Statut :</strong> <span id="status">...</span></p>
-      <p id="extra" class="muted"></p>
-    </div>
-    <div class="actions" style="border-top:none;padding-top:0;margin-top:0">
-      <button class="btn btn-outline" type="button" onclick="refreshStatus()">Rafraîchir le statut</button>
-    </div>
-
-    <h3>Option A — QR Code</h3>
-    <p class="muted">Générez un QR code puis scannez-le depuis WhatsApp (Appareils liés).</p>
-    <div class="actions" style="border-top:none;padding-top:0">
-      <button class="btn" type="button" onclick="startQr()">Générer le QR code</button>
-      <a class="btn btn-outline" href="/qr" target="_blank" style="text-decoration:none">Ouvrir la page QR</a>
-    </div>
-
-    <h3>Option B — Code de jumelage</h3>
-    <p class="muted">Numéro international sans le signe + (exemple : 33612345678).</p>
-    <div class="form-group" style="max-width:320px">
-      <input id="phone" type="text" placeholder="33612345678"/>
-    </div>
-    <div class="actions" style="border-top:none;padding-top:0">
-      <button class="btn" type="button" onclick="startPairing()">Demander un code</button>
-    </div>
-    <p id="pairingOut" class="muted"></p>
-
-    <h3>Déconnexion</h3>
-    <div class="actions" style="border-top:none;padding-top:0">
-      <button class="btn btn-secondary" type="button" onclick="disconnect()">Se déconnecter</button>
-    </div>
-  </section>
-  </div>
+  </main>
+</div>
 <script>
-
-<script>
-const fields = ["ownerFirstName","ownerLastName","businessName","businessDescription","businessServices","businessDoc","businessHours","businessTimezone","businessOpenTime","businessCloseTime","businessAddress","businessWebsite","businessPhone"];
-
-function checkWarn(c){
-  const missing = [];
-  if(!c.businessName || !c.businessName.trim()) missing.push("le nom de l’entreprise");
-  if(!c.businessDoc || !c.businessDoc.trim()) missing.push("le document descriptif complet (services, tarifs, etc.)");
-  const box = document.getElementById('warnBox');
-  if(missing.length){
-    box.style.display='block';
-    box.textContent = "Attention : pour de meilleures réponses automatiques, renseignez au minimum : " + missing.join(" et ") + ". Sans ça, le bot répondra de façon générique.";
-  } else {
-    box.style.display='none';
-    box.textContent='';
-  }
-}
-
-async function loadConfig(){
-  const r = await fetch('/config');
-  const j = await r.json();
-  const c = j.config || {};
-  fields.forEach(f => { if(document.getElementById(f)) document.getElementById(f).value = c[f] || ''; });
-  if(!document.getElementById('businessTimezone').value) document.getElementById('businessTimezone').value = 'Europe/Paris';
-  if(!document.getElementById('businessOpenTime').value) document.getElementById('businessOpenTime').value = '09:00';
-  if(!document.getElementById('businessCloseTime').value) document.getElementById('businessCloseTime').value = '18:00';
-  checkWarn(c);
-}
-async function saveConfig(){
-  const payload = {};
-  fields.forEach(f => payload[f] = document.getElementById(f).value);
-  const r = await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-  const j = await r.json();
-  document.getElementById('saveMsg').textContent = j.ok ? 'Enregistré.' : 'Erreur.';
-  checkWarn(j.config || payload);
-  setTimeout(()=>document.getElementById('saveMsg').textContent='',3000);
-}
-
-async function refreshStatus(){
-  const r = await fetch('/status');
-  const j = await r.json();
-  document.getElementById('status').textContent = 'Statut: ' + j.status;
-  let extra = '';
-  if(j.pairingCode) extra += 'Code de jumelage: ' + j.pairingCode + '\\n';
-  if(j.disconnectReason) extra += 'Dernière raison: ' + j.disconnectReason;
-  document.getElementById('extra').textContent = extra;
-}
-async function startQr(){ await fetch('/connect/qr',{method:'POST'}); setTimeout(refreshStatus,1500); alert('QR demandé. Ouvre "Ouvrir la page QR".'); }
-async function startPairing(){
-  const phone = document.getElementById('phone').value.trim();
-  const r = await fetch('/connect/pairing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});
-  const j = await r.json();
-  document.getElementById('pairingOut').textContent = j.error ? ('Erreur: '+j.error) : (j.message || 'OK');
-  setTimeout(refreshStatus,3000);
-}
-async function disconnect(){ await fetch('/disconnect',{method:'POST'}); refreshStatus(); }
-loadConfig();
-refreshStatus();
-setInterval(refreshStatus, 5000);
+const fields=["ownerFirstName","ownerLastName","businessName","businessDescription","businessServices","businessDoc","businessHours","businessTimezone","businessOpenTime","businessCloseTime","businessAddress","businessWebsite","businessPhone"];
+let latestCode='';
+function checkWarn(c){const missing=[];if(!c.businessName||!c.businessName.trim())missing.push('le nom de l’entreprise');if(!c.businessDoc||!c.businessDoc.trim())missing.push('les informations détaillées (services, tarifs, etc.)');const box=document.getElementById('warnBox');if(missing.length){box.style.display='block';box.textContent='Pour obtenir de meilleures réponses automatiques, renseignez au minimum : '+missing.join(' et ')+'. Sans ces informations, les réponses peuvent rester génériques.'}else{box.style.display='none';box.textContent=''}}
+async function loadConfig(){try{const r=await fetch('/config');const j=await r.json();const c=j.config||{};document.getElementById('activeAcc').textContent=j.activeAccountId||'—';fields.forEach(f=>{const el=document.getElementById(f);if(el)el.value=c[f]||''});if(!document.getElementById('businessTimezone').value)document.getElementById('businessTimezone').value='Europe/Paris';if(!document.getElementById('businessOpenTime').value)document.getElementById('businessOpenTime').value='09:00';if(!document.getElementById('businessCloseTime').value)document.getElementById('businessCloseTime').value='18:00';checkWarn(c)}catch(e){console.error(e)}}
+async function saveConfig(){const payload={};fields.forEach(f=>payload[f]=document.getElementById(f).value);const btn=document.querySelector('.save');btn.disabled=true;try{const r=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await r.json();document.getElementById('saveMsg').textContent=j.ok?'Modifications enregistrées.':'Une erreur est survenue.';checkWarn(j.config||payload)}catch(e){document.getElementById('saveMsg').textContent='Impossible d’enregistrer.'}finally{btn.disabled=false;setTimeout(()=>document.getElementById('saveMsg').textContent='',3500)}}
+async function refreshStatus(){try{const r=await fetch('/status');const j=await r.json();const map={connected:['Connecté','Votre compte WhatsApp est prêt','Connecté'],connecting:['Connexion en cours','Préparation de votre jumelage','En cours'],pairing_code:['Code prêt à saisir','Consultez le code ci-dessous','En attente de jumelage'],qr_ready:['Connexion en attente','Un QR est disponible côté serveur','En attente'],disconnected:['En attente de connexion','Connectez un numéro pour démarrer','Déconnecté']};const [title,sub,label]=map[j.status]||map.disconnected;document.getElementById('statusTitle').textContent=title;document.getElementById('statusSub').textContent=sub;document.getElementById('liveLabel').textContent=label;document.getElementById('statusText').innerHTML='Statut : <b>'+label+'</b>';document.getElementById('autoState').textContent=j.status==='connected'?'Prête':'En attente';const online=j.status==='connected',busy=j.status==='connecting'||j.status==='pairing_code';['liveDot','statusDot'].forEach(id=>{document.getElementById(id).className='dot'+(online?' online':busy?' busy':'')});if(j.pairingCode){latestCode=j.pairingCode;document.getElementById('codeValue').textContent=j.pairingCode;document.getElementById('codePanel').classList.add('show');document.getElementById('pairingOut').textContent='Code généré. Saisissez-le dans WhatsApp avant son expiration.'}else if(j.status==='connected'){document.getElementById('codePanel').classList.remove('show');document.getElementById('pairingOut').textContent='Votre compte est connecté.'}}catch(e){document.getElementById('liveLabel').textContent='Serveur indisponible'}}
+async function startPairing(){const phone=document.getElementById('phone').value.trim();const digits=phone.replace(/[^0-9]/g,'');const out=document.getElementById('pairingOut');if(digits.length<8){out.textContent='Entrez un numéro complet avec son indicatif pays.';return}const btn=document.getElementById('pairButton');btn.disabled=true;out.style.color='#75827d';out.textContent='Préparation du code…';try{const r=await fetch('/connect/pairing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});const j=await r.json();if(j.error){out.style.color='#b04a32';out.textContent=j.error}else{out.textContent='Demande envoyée. Le code va apparaître ici dans quelques secondes.';document.getElementById('codePanel').classList.add('show');setTimeout(refreshStatus,2300)}}catch(e){out.style.color='#b04a32';out.textContent='Impossible de joindre le serveur. Réessayez.'}finally{setTimeout(()=>btn.disabled=false,1800)}}
+async function copyCode(){if(!latestCode)return;try{await navigator.clipboard.writeText(latestCode);const b=document.querySelector('.copy-btn');b.textContent='Copié !';setTimeout(()=>b.textContent='Copier le code',1800)}catch(e){document.getElementById('pairingOut').textContent='Copie impossible : sélectionnez le code manuellement.'}}
+async function disconnect(){if(!confirm('Voulez-vous déconnecter le compte WhatsApp actif ?'))return;await fetch('/disconnect',{method:'POST'});latestCode='';document.getElementById('codePanel').classList.remove('show');refreshStatus()}
+document.getElementById('phone').addEventListener('keydown',e=>{if(e.key==='Enter')startPairing()});loadConfig();refreshStatus();setInterval(refreshStatus,3000);
 </script>
 </body>
 </html>`;
