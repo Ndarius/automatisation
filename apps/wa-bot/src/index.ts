@@ -309,7 +309,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
 
   if (process.env.AI_API_KEY) {
     try {
-      const model = process.env.AI_MODEL || "gemini-1.5-flash";
+      const model = process.env.AI_MODEL || "gemini-1.5-pro";
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.AI_API_KEY}`;
       const prompt = `${systemContext}\n\nMessage du client: ${incomingText}`;
       const resp = await fetch(url, {
