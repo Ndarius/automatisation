@@ -334,11 +334,7 @@ async function generateAiReply(incomingText: string, from: string, accountId: st
   }
 
   // Template fallback
-  return (
-    `Bonjour, merci de contacter ${bizName}.\n\n` +
-    (doc ? `Je m'appuie sur nos informations (document entreprise).\n\n` : "") +
-    `(Réponse auto - IA non disponible) Votre message: "${incomingText.slice(0, 300)}".`
-  );
+  return `Bonjour, merci de contacter ${bizName}. Votre message a bien été reçu. Nous vous répondrons dans les meilleurs délais.`;
 }
 
 function isWithinBusinessHours(): boolean {
