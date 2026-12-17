@@ -590,16 +590,23 @@ app.get("/", async (req, reply) => {
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>WA Automation - Configuration</title>
   <style>
-    body{font-family:system-ui,sans-serif;max-width:900px;margin:1.5rem auto;padding:0 1rem;line-height:1.45}
-    .card{border:1px solid #ddd;border-radius:8px;padding:1rem 1.25rem;margin:1rem 0}
-    .warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;padding:.75rem 1rem;border-radius:6px;margin:.75rem 0}
-    button{padding:.5rem .9rem;cursor:pointer;margin-right:.4rem;margin-top:.4rem}
-    input,textarea{padding:.45rem .6rem;width:100%;max-width:640px;box-sizing:border-box}
-    label{display:block;margin-top:.6rem;font-weight:600;font-size:.9rem}
-    .muted{color:#555;font-size:.9rem}
-    .row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+    *{box-sizing:border-box}
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:960px;margin:0 auto;padding:1.5rem 1rem;line-height:1.55;background:#f5f6f8;color:#1f2937}
+    h1{font-size:1.75rem;margin-bottom:.25rem;color:#111827}
+    h2{font-size:1.25rem;margin:0 0 .75rem;color:#1f2937}
+    h3{font-size:1.05rem;margin:1rem 0 .5rem;color:#374151}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:1.25rem 1.5rem;margin:1.25rem 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    .warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:.875rem 1rem;border-radius:8px;margin:1rem 0}
+    button{padding:.5rem 1rem;cursor:pointer;margin-right:.4rem;margin-top:.4rem;background:#2563eb;color:#fff;border:none;border-radius:6px;font-size:.9rem}
+    button:hover{background:#1d4ed8}
+    input,textarea{padding:.55rem .7rem;width:100%;max-width:100%;border:1px solid #d1d5db;border-radius:6px;font-size:.95rem}
+    input:focus,textarea:focus{outline:2px solid #93c5fd;outline-offset:0;border-color:#2563eb}
+    label{display:block;margin-top:.85rem;margin-bottom:.25rem;font-weight:600;font-size:.875rem;color:#374151}
+    .muted{color:#6b7280;font-size:.9rem}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
     @media(max-width:700px){.row{grid-template-columns:1fr}}
-    code{background:#f4f4f4;padding:.1rem .35rem;border-radius:4px}
+    code{background:#f3f4f6;padding:.15rem .4rem;border-radius:4px;font-size:.85em}
+    a{color:#2563eb}
   </style>
 </head>
 <body>
