@@ -611,16 +611,7 @@ app.get("/", async (req, reply) => {
 </head>
 <body>
   <h1>WhatsApp Automation (entreprise)</h1>
-  <p class="muted">Compte actif : <b id="activeAcc">...</b>. Renseigne les infos, puis connecte WhatsApp pour ce compte.</p>
-
-  <div class="card">
-    <h2>Comptes</h2>
-    <div id="accountsList" class="muted">Chargement…</div>
-    <div style="margin-top:.5rem">
-      <input id="newAccName" placeholder="Nom du compte" style="max-width:220px"/>
-      <button onclick="createAccount()">Créer un compte</button>
-    </div>
-  </div>
+  <p class="muted">Renseigne les infos de ton entreprise, enregistre, puis connecte WhatsApp (QR ou code de jumelage).</p>
 
   <div id="warnBox" class="warn" style="display:none;"></div>
 
@@ -710,7 +701,6 @@ async function loadConfig(){
   const r = await fetch('/config');
   const j = await r.json();
   const c = j.config || {};
-  document.getElementById('activeAcc').textContent = j.activeAccountId || '(aucun)';
   fields.forEach(f => { if(document.getElementById(f)) document.getElementById(f).value = c[f] || ''; });
   if(!document.getElementById('businessTimezone').value) document.getElementById('businessTimezone').value = 'Europe/Paris';
   if(!document.getElementById('businessOpenTime').value) document.getElementById('businessOpenTime').value = '09:00';
@@ -726,31 +716,7 @@ async function saveConfig(){
   checkWarn(j.config || payload);
   setTimeout(()=>document.getElementById('saveMsg').textContent='',3000);
 }
-async function loadAccounts(){
-  const r = await fetch('/accounts');
-  const j = await r.json();
-  const el = document.getElementById('accountsList');
-  if(!j.accounts || j.accounts.length===0){ el.textContent='Aucun compte.'; return; }
-  el.innerHTML = j.accounts.map(a => {
-    const active = a.id === j.activeAccountId ? ' (actif)' : '';
-    let btn = '';
-    if (a.id !== j.activeAccountId) btn = '<button onclick="setActiveAccount(\'' + a.id + '\')">Activer</button>';
-    return '<div style="margin:.25rem 0">' + a.name + ' <code>' + a.id + '</code>' + active + ' ' + btn + '</div>';
-  }).join('');
-}
-async function createAccount(){
-  const name = document.getElementById('newAccName').value.trim() || 'Nouveau compte';
-  const r = await fetch('/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
-  const j = await r.json();
-  if(j.ok){ document.getElementById('newAccName').value=''; loadAccounts(); alert('Compte créé: '+j.id); }
-  else alert(j.error||'Erreur');
-}
-async function setActiveAccount(id){
-  const r = await fetch('/accounts/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
-  const j = await r.json();
-  if(j.ok){ await loadConfig(); await loadAccounts(); refreshStatus(); alert('Compte actif changé. Reconnectez WhatsApp si besoin.'); }
-  else alert(j.error||'Erreur');
-}
+
 async function refreshStatus(){
   const r = await fetch('/status');
   const j = await r.json();
@@ -770,7 +736,6 @@ async function startPairing(){
 }
 async function disconnect(){ await fetch('/disconnect',{method:'POST'}); refreshStatus(); }
 loadConfig();
-loadAccounts();
 refreshStatus();
 setInterval(refreshStatus, 5000);
 </script>
