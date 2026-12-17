@@ -1,14 +1,15 @@
 FROM node:20-bookworm-slim
 
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
+COPY package.json ./
 COPY apps/wa-bot/package.json ./apps/wa-bot/package.json
 
-RUN npm install --workspace=apps/wa-bot --omit=dev=false
+RUN npm install --workspace=apps/wa-bot
 
 COPY apps/wa-bot ./apps/wa-bot
-COPY package.json ./package.json
 
 RUN npm run build -w apps/wa-bot
 
